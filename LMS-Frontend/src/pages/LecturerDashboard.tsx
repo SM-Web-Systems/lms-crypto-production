@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import type { Course } from '../types/course';
 import { getErrorMessage } from '../utils/apiError';
+import { hasCapability } from '../utils/authorization';
+import { useSubmissionCounts } from '../context/useSubmissionCounts';
 
 const LecturerDashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -39,6 +41,11 @@ const LecturerDashboard: React.FC = () => {
     load();
   }, [load]);
 
+  // Server total of submissions waiting for review, so the lecturer sees the queue without opening it.
+  const canGrade = hasCapability(user, 'course.grade');
+  const { counts } = useSubmissionCounts(canGrade);
+  const pendingSubmissions = counts?.pending ?? 0;
+
   const firstName = (user?.name ?? 'there').trim().split(/\s+/)[0] || 'there';
 
   return (
@@ -60,6 +67,15 @@ const LecturerDashboard: React.FC = () => {
           Refresh
         </Button>
       </div>
+
+      {canGrade && pendingSubmissions > 0 && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
+          <p className="text-sm">
+            <strong>{pendingSubmissions}</strong> submission{pendingSubmissions === 1 ? '' : 's'} waiting for review.
+          </p>
+          <Button size="sm" type="button" variant="outline" onClick={() => navigate('/lecturer/submissions')}>Open Submissions</Button>
+        </div>
+      )}
 
       {error && (
         <div className="flex gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-900">

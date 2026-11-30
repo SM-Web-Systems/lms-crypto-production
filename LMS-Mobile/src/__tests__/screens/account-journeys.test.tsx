@@ -84,7 +84,7 @@ describe('native account controls',()=>{
   });
   it('shows pending export status and only offers download for a ready archive',async()=>{
     service.exports.mockResolvedValue([{id:'export',status:'processing',created_at:'now',completed_at:null,error:null}]);
-    render(<AccountScreen/>);await waitFor(()=>expect(screen.getByText(/now · processing/)).toBeTruthy());
+    render(<AccountScreen/>);await waitFor(()=>expect(screen.getByText(/now · Processing/)).toBeTruthy());
     expect(screen.queryByText('Download data export')).toBeNull();
     service.exports.mockResolvedValue([{id:'export',status:'ready',created_at:'now',completed_at:'now',error:null}]);
     fireEvent.press(screen.getByText('Refresh export status'));
@@ -123,7 +123,7 @@ describe('LMS-041-F4 account action feedback placement',()=>{
     service.exports.mockResolvedValue([{id:'e1',status:'ready',created_at:'2026-11-11 21:58:38'} as never]);
     service.requestExport.mockRejectedValueOnce(new Error('Too many attempts. Please wait a moment and try again.'));
     const view=render(<AccountScreen/>);
-    await waitFor(()=>expect(screen.getByText(/ready/)).toBeTruthy());
+    await waitFor(()=>expect(screen.getByText(/Ready/)).toBeTruthy());
     fireEvent.press(screen.getByText('Request data export'));
     const banner=await screen.findByText(/Too many attempts/);
     // The banner must render after the export request button and before the deletion section.

@@ -2,7 +2,7 @@ import React from 'react';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react-native';
 import * as Linking from 'expo-linking';
 import * as Clipboard from 'expo-clipboard';
-import { Alert } from 'react-native';
+import { Alert, Share } from 'react-native';
 import { deleteAsync, downloadAsync } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import CertificateDetailScreen from '@/app/(student)/certificate-detail';
@@ -109,6 +109,15 @@ describe('CertificateDetailScreen', () => {
     expect(Linking.openURL).toHaveBeenCalledWith(
       'https://stellar.expert/explorer/public/tx/abc123def456ghijklmnop'
     );
+  });
+
+  it('shares the verification link with the phone share sheet', async () => {
+    mockCredentialService.fetchMyCredentials.mockResolvedValueOnce([MOCK_CREDENTIAL]);
+    const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' } as never);
+    render(<CertificateDetailScreen />);
+    fireEvent.press(await screen.findByText('Share Verification Link'));
+    await waitFor(() => expect(share).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://lms.smwebsystems.com/verify/cred-001' })));
+    expect(screen.getByText('Certificate number')).toBeTruthy();
   });
 
   it('copies verification URL on button press', async () => {

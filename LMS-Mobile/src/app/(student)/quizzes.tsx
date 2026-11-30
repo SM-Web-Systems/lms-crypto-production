@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { View, Text, ScrollView, Pressable } from 'react-native';
+import { View, Text, ScrollView, Pressable, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/context/AuthContext';
 import { quizService } from '@/services/quizService';
@@ -35,12 +35,14 @@ export default function QuizzesScreen() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
     (async () => {
-      setLoading(true);
+      if (refreshKey === 0) setLoading(true);
       setError(null);
       try {
         const list = await quizService.getAll();
@@ -60,13 +62,13 @@ export default function QuizzesScreen() {
       } catch (e) {
         if (!cancelled) setError(getErrorMessage(e, 'Could not load quizzes.'));
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) { setLoading(false); setRefreshing(false); }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [userId, refreshKey]);
 
   const questions = useMemo(() => (activeQuiz ? sortedQuestions(activeQuiz) : []), [activeQuiz]);
   const currentQ = questions[questionIndex];
@@ -211,7 +213,13 @@ export default function QuizzesScreen() {
   }
 
   return (
-    <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" className="flex-1 bg-neutral-50" contentContainerClassName="p-4 gap-3 pb-8">
+    <ScrollView
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
+      className="flex-1 bg-neutral-50"
+      contentContainerClassName="p-4 gap-3 pb-8"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshKey((k) => k + 1); }} />}
+    >
       {error ? <ErrorBanner message={error} /> : null}
       {quizzes.length === 0 ? (
         <EmptyState icon="clipboard-outline" title="No quizzes yet" message="Quizzes will appear here when your instructor adds them." />
