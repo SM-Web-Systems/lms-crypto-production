@@ -46,6 +46,11 @@ describe('course approval buttons (gap 1)', () => {
     expect(screen.getByText('Waiting for approval')).toBeInTheDocument();
   });
 
+  it('shows the lecturer why the course was sent back', () => {
+    render(<CourseApprovalPanel courseId="c1" status="rejected" sentBackNote="Add week 3 videos" onChanged={vi.fn()} />);
+    expect(screen.getByTestId('sent-back-note')).toHaveTextContent('Add week 3 videos');
+  });
+
   it('admin approves or sends back a submitted course with a note', async () => {
     mocks.permissions = ADMIN;
     mocks.approve.mockResolvedValue(undefined);

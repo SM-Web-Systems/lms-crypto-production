@@ -26,12 +26,13 @@ export function ClassInvitationsCard() {
   if (items.length === 0 && !error) return null;
   return (
     <Card>
-      <Text className="mb-2 text-base font-bold text-neutral-900">Class invitations</Text>
+      <Text className="mb-2 text-base font-bold text-neutral-900">Invitations</Text>
       {error ? <Text accessibilityRole="alert" className="mb-2 text-sm text-red-700">{error}</Text> : null}
       {items.map((i) => (
         <View key={i.id} className="mb-3 gap-2">
           <Text className="text-sm text-neutral-800">
-            {i.invitedBy} invited you to the class {i.className}. Joining lets them see your progress.
+            {i.invitedBy} invited you to the {i.groupType === 'team' ? 'team' : i.groupType === 'cohort' ? 'sponsored cohort' : 'class'} {i.className}.{' '}
+            {i.groupType === 'cohort' ? 'Joining enrols you in its course and lets the sponsor see your progress.' : 'Joining lets them see your progress.'}
           </Text>
           <View className="flex-row gap-2">
             <Button label="Join" size="sm" disabled={busyId === i.id} onPress={() => answer(i.id, true)} />

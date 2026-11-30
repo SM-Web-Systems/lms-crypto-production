@@ -24,6 +24,7 @@ import {
   GraduationCap,
   Gift,
   Shield,
+  History,
   Bell,
   ChevronDown,
 } from 'lucide-react';
@@ -117,6 +118,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       { name: 'Platform credit', path: '/admin/platform-credit', icon: CreditCard },
       { name: 'Sponsor Portal', path: '/admin/sponsor', icon: Tag },
       { name: 'User Roles', path: '/admin/users', icon: Shield },
+      { name: 'Audit log', path: '/admin/audit-log', icon: History },
       { name: 'Forum', path: '/admin/forum', icon: MessageCircle },
       { name: 'Messages', path: '/admin/messages', icon: Mail },
       { name: 'Course members', path: '/admin/course-members', icon: UserCircle },

@@ -111,6 +111,8 @@ export interface Course {
   sponsorLabel?: string;
   /** draft | submitted | approved | rejected | published. Only sent to course staff (access=manage). */
   approvalStatus?: CourseApprovalStatus;
+  /** Why an administrator sent the course back. */
+  approvalNote?: string;
 }
 
 export type CourseApprovalStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'published';

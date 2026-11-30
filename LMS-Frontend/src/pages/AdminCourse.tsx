@@ -310,6 +310,7 @@ const AdminCourse: React.FC = () => {
   const [docCategories, setDocCategories] = useState<string[]>([]);
   const [pdfUploadingItemTempId, setPdfUploadingItemTempId] = useState<string | null>(null);
   const [courseQuizzes, setCourseQuizzes] = useState<Quiz[]>([]);
+  const [onlyAwaiting, setOnlyAwaiting] = useState(false);
 
   // Fetch quizzes for current course (quiz picker)
   useEffect(() => {
@@ -341,6 +342,8 @@ const AdminCourse: React.FC = () => {
   const [reqSaving, setReqSaving] = useState(false);
   const [reqError, setReqError] = useState('');
   const [reqScoreError, setReqScoreError] = useState('');
+
+  const awaitingCount = courses.filter((c) => c.approvalStatus === 'submitted').length;
 
   const loadCourses = useCallback((opts?: { silent?: boolean }) => {
     const silent = opts?.silent ?? false;
@@ -952,8 +955,16 @@ const AdminCourse: React.FC = () => {
               Download CSV template
             </Button>
           </div>
+          {awaitingCount > 0 && hasCapability(user, 'course.approve') && (
+            <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+              <span><strong>{awaitingCount}</strong> {awaitingCount === 1 ? 'course is' : 'courses are'} waiting for approval.</span>
+              <Button size="sm" variant="outline" aria-pressed={onlyAwaiting} onClick={() => setOnlyAwaiting((v) => !v)}>
+                {onlyAwaiting ? 'Show all courses' : 'Show only these'}
+              </Button>
+            </div>
+          )}
           <div className="space-y-4">
-            {courses.map((c) => {
+            {courses.filter((c) => !onlyAwaiting || c.approvalStatus === 'submitted').map((c) => {
               const courseWeeks = getCourseWeeks(c);
               const sectionCount = courseWeeks.reduce((n, w) => n + w.sections.length, 0);
               return (
@@ -1345,6 +1356,7 @@ const AdminCourse: React.FC = () => {
                 <CourseApprovalPanel
                   courseId={editingId}
                   status={courses.find((c) => c.id === editingId)?.approvalStatus}
+                  sentBackNote={courses.find((c) => c.id === editingId)?.approvalNote}
                   onChanged={() => loadCourses({ silent: true })}
                 />
               )}

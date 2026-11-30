@@ -11,6 +11,7 @@ import { AuthRequest, Course, CourseSection, CourseWeek, CourseItem, UserDirecto
 import { AppError } from '../middleware/errorHandler.js';
 import { getDocumentFileUrl, deleteFile } from '../utils/fileUpload.js';
 import { createNotification } from '../services/notificationService.js';
+import logger from '../utils/logger.js';
 import { renderMarkdownToSafeHtml } from '../utils/markdownProcessor.js';
 import { parseGitHubUrl, isAllowedOrg, fetchGitHubZip } from '../services/githubImportService.js';
 
@@ -25,6 +26,7 @@ interface CourseRow {
   sections: string;
   sponsor_label: string | null;
   approval_status?: string | null;
+  approval_note?: string | null;
 }
 
 /**
@@ -83,6 +85,8 @@ function rowToCourse(row: CourseRow): Course {
     ...(weeks ? { weeks: ensurePdfFileUrlsWeeks(weeks) } : {}),
     ...(row.sponsor_label ? { sponsorLabel: row.sponsor_label } : {}),
     ...(row.approval_status ? { approvalStatus: row.approval_status } : {}),
+    // The administrator's note when a course was sent back, so the lecturer can see why (N1).
+    ...(row.approval_status === 'rejected' && row.approval_note ? { approvalNote: row.approval_note } : {}),
   };
 }
 
@@ -101,7 +105,9 @@ export async function getCourses(req: AuthRequest, res: Response, next: NextFunc
     const rows = query<CourseRow>(
       // Course staff see each course's approval status so they can submit, approve or reject it on screen.
       'SELECT c.id, c.title, c.description, c.course_code, c.sections, c.sponsor_label'
-        + (access === 'manage' ? ', c.approval_status' : '')
+        + (access === 'manage'
+          ? ", c.approval_status, (SELECT w.review_note FROM course_approval_workflow w WHERE w.course_id = c.id) AS approval_note"
+          : '')
         + ' FROM courses c WHERE ' + scope.sql + ' ORDER BY c.title',
       scope.params,
     );
@@ -1124,6 +1130,55 @@ export async function removeLecturer(req: AuthRequest, res: Response, next: Next
 
 // Phase D: Course approval workflow
 
+/** Tells every user who can approve courses (except the submitter) that a course is waiting. Best-effort. */
+function notifyCourseReviewers(courseId: string, submitterId: string): void {
+  try {
+    const course = queryOne<{ title: string }>('SELECT title FROM courses WHERE id = ?', [courseId]);
+    const submitter = queryOne<{ name: string | null }>('SELECT name FROM users WHERE id = ?', [submitterId]);
+    const reviewers = query<{ id: string }>(
+      `SELECT DISTINCT ur.user_id AS id FROM user_roles ur
+         JOIN role_permissions rp ON rp.role_id = ur.role_id
+         JOIN permissions p ON p.id = rp.permission_id
+        WHERE p.name = 'course.approve' AND ur.user_id <> ?`,
+      [submitterId],
+    );
+    for (const r of reviewers) {
+      createNotification({
+        userId: r.id,
+        type: 'course_approval',
+        title: 'Course waiting for approval',
+        body: `${submitter?.name || 'A lecturer'} submitted "${course?.title ?? 'a course'}" for approval.`,
+        link: `/admin/course?course=${encodeURIComponent(courseId)}`,
+      });
+    }
+  } catch (err) {
+    logger.warn({ module: 'course-approval', courseId, error: err instanceof Error ? err.message : String(err) }, 'Course approval notification failed');
+  }
+}
+
+/** Tells the lecturer who submitted a course whether it was approved or sent back. Best-effort. */
+function notifyCourseSubmitter(courseId: string, reviewerId: string, outcome: 'approved' | 'rejected', note?: string): void {
+  try {
+    const row = queryOne<{ submitted_by: string | null; title: string }>(
+      'SELECT w.submitted_by, c.title FROM courses c LEFT JOIN course_approval_workflow w ON w.course_id = c.id WHERE c.id = ?',
+      [courseId],
+    );
+    if (!row?.submitted_by || row.submitted_by === reviewerId) return;
+    const trimmed = typeof note === 'string' ? note.trim() : '';
+    createNotification({
+      userId: row.submitted_by,
+      type: 'course_approval',
+      title: outcome === 'approved' ? 'Course approved' : 'Course sent back',
+      body: outcome === 'approved'
+        ? `"${row.title}" was approved. Learners with the course code can now join.`
+        : `"${row.title}" was sent back.${trimmed ? ` Note: ${trimmed}` : ' Open the course to see what to change.'}`,
+      link: `/lecturer/course?course=${encodeURIComponent(courseId)}`,
+    });
+  } catch (err) {
+    logger.warn({ module: 'course-approval', courseId, error: err instanceof Error ? err.message : String(err) }, 'Course approval notification failed');
+  }
+}
+
 export function submitForApproval(req: AuthRequest, res: Response): void {
   const { id } = req.params;
   const userId = req.user!.userId;
@@ -1153,6 +1208,7 @@ export function submitForApproval(req: AuthRequest, res: Response): void {
     );
   }
 
+  notifyCourseReviewers(id, userId);
   res.json({ success: true, data: { courseId: id, approvalStatus: 'submitted' } });
 }
 
@@ -1176,6 +1232,7 @@ export function approveCourse(req: AuthRequest, res: Response): void {
     [userId, id],
   );
 
+  notifyCourseSubmitter(id, userId, 'approved');
   res.json({ success: true, data: { courseId: id, approvalStatus: 'approved' } });
 }
 
@@ -1200,6 +1257,7 @@ export function rejectCourse(req: AuthRequest, res: Response): void {
     [userId, reviewNote || null, id],
   );
 
+  notifyCourseSubmitter(id, userId, 'rejected', reviewNote);
   res.json({ success: true, data: { courseId: id, approvalStatus: 'rejected' } });
 }
 
