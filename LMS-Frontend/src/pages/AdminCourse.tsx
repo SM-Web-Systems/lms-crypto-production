@@ -36,6 +36,8 @@ import CourseTAPanel from '../components/CourseTAPanel';
 import { toastSuccess } from '../utils/toastBus';
 import BulkUploadModal from '../components/BulkUploadModal';
 import ImportWizard from '../components/ImportWizard';
+import { useConfirmAction } from '../hooks/useConfirmAction';
+import { usePageNotice } from '../hooks/usePageNotice';
 
 type ItemDraft = {
   tempId: string;
@@ -292,6 +294,8 @@ const DEFAULT_CERT_REQUIREMENTS: CourseRequirements = {
 
 const AdminCourse: React.FC = () => {
   const { user } = useAuth();
+  const { ask, dialog } = useConfirmAction();
+  const { showError, showSuccess, banner } = usePageNotice();
   const [searchParams, setSearchParams] = useSearchParams();
   const qNew = searchParams.get('new') === '1';
   const qCourse = searchParams.get('course');
@@ -310,6 +314,7 @@ const AdminCourse: React.FC = () => {
   const [docCategories, setDocCategories] = useState<string[]>([]);
   const [pdfUploadingItemTempId, setPdfUploadingItemTempId] = useState<string | null>(null);
   const [courseQuizzes, setCourseQuizzes] = useState<Quiz[]>([]);
+  const [onlyAwaiting, setOnlyAwaiting] = useState(false);
 
   // Fetch quizzes for current course (quiz picker)
   useEffect(() => {
@@ -341,6 +346,8 @@ const AdminCourse: React.FC = () => {
   const [reqSaving, setReqSaving] = useState(false);
   const [reqError, setReqError] = useState('');
   const [reqScoreError, setReqScoreError] = useState('');
+
+  const awaitingCount = courses.filter((c) => c.approvalStatus === 'submitted').length;
 
   const loadCourses = useCallback((opts?: { silent?: boolean }) => {
     const silent = opts?.silent ?? false;
@@ -439,7 +446,7 @@ const AdminCourse: React.FC = () => {
     if (!file || item.type !== 'pdf') return;
     const looksPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
     if (!looksPdf) {
-      alert('Please choose a PDF file (.pdf).');
+      showError('Please choose a PDF file (.pdf).', '');
       return;
     }
     setPdfUploadingItemTempId(item.tempId);
@@ -457,7 +464,7 @@ const AdminCourse: React.FC = () => {
       });
       refreshDocumentsList();
     } catch (e) {
-      alert(getErrorMessage(e, 'Could not upload the PDF. Try again or use Resources → upload there.'));
+      showError(e, 'Could not upload the PDF. Try again or use Resources → upload there.');
     } finally {
       setPdfUploadingItemTempId(null);
     }
@@ -900,22 +907,23 @@ const AdminCourse: React.FC = () => {
       resetToCourseList();
     } catch (e) {
       console.error(e);
-      alert(getErrorMessage(e, 'Could not save the course.'));
+      showError(e, 'Could not save the course.');
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm('Delete this course? Students will no longer see it.')) return;
-    try {
-      await courseService.deleteCourse(id);
-      loadCourses({ silent: true });
-      if (editingId === id) resetToCourseList();
-    } catch (e) {
-      console.error(e);
-      alert(getErrorMessage(e, 'Could not delete the course.'));
-    }
+    const done = await ask({
+      title: 'Delete this course?',
+      description: 'Students will no longer see it.',
+      confirmLabel: 'Delete course',
+      action: async () => { await courseService.deleteCourse(id); },
+    });
+    if (!done) return;
+    loadCourses({ silent: true });
+    if (editingId === id) resetToCourseList();
+    showSuccess('Course deleted.');
   };
 
   const showForm = editingId !== null || courseTitle !== '' || weeks.length > 0;
@@ -926,6 +934,8 @@ const AdminCourse: React.FC = () => {
 
   return (
     <div>
+      {banner}
+      {dialog}
       <div className="mb-8 flex items-center">
         <BookOpen className="h-8 w-8 text-primary-600 mr-3 shrink-0" />
         <div>
@@ -952,8 +962,16 @@ const AdminCourse: React.FC = () => {
               Download CSV template
             </Button>
           </div>
+          {awaitingCount > 0 && hasCapability(user, 'course.approve') && (
+            <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+              <span><strong>{awaitingCount}</strong> {awaitingCount === 1 ? 'course is' : 'courses are'} waiting for approval.</span>
+              <Button size="sm" variant="outline" aria-pressed={onlyAwaiting} onClick={() => setOnlyAwaiting((v) => !v)}>
+                {onlyAwaiting ? 'Show all courses' : 'Show only these'}
+              </Button>
+            </div>
+          )}
           <div className="space-y-4">
-            {courses.map((c) => {
+            {courses.filter((c) => !onlyAwaiting || c.approvalStatus === 'submitted').map((c) => {
               const courseWeeks = getCourseWeeks(c);
               const sectionCount = courseWeeks.reduce((n, w) => n + w.sections.length, 0);
               return (
@@ -1345,6 +1363,7 @@ const AdminCourse: React.FC = () => {
                 <CourseApprovalPanel
                   courseId={editingId}
                   status={courses.find((c) => c.id === editingId)?.approvalStatus}
+                  sentBackNote={courses.find((c) => c.id === editingId)?.approvalNote}
                   onChanged={() => loadCourses({ silent: true })}
                 />
               )}

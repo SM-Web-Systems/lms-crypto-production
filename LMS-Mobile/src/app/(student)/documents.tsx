@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, ScrollView, Pressable } from 'react-native';
+import { View, Text, ScrollView, Pressable, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { documentsService } from '@/services/documentsService';
 import { Input } from '@/components/ui/Input';
@@ -20,6 +20,7 @@ export default function DocumentsScreen() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -59,7 +60,11 @@ export default function DocumentsScreen() {
   if (loading) return <LoadingView message="Loading resources…" />;
 
   return (
-    <ScrollView className="flex-1 bg-neutral-50" contentContainerClassName="p-4 gap-4 pb-8">
+    <ScrollView
+      className="flex-1 bg-neutral-50"
+      contentContainerClassName="p-4 gap-4 pb-8"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load().finally(() => setRefreshing(false)); }} />}
+    >
       <View>
         <Text className="text-xl font-bold text-neutral-900">Resources</Text>
         <Text className="text-sm text-neutral-500">Course documents and learning materials</Text>

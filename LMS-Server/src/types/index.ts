@@ -370,6 +370,8 @@ export interface Course {
   sponsorLabel?: string;
   /** draft | submitted | approved | rejected | published. Only in the course-staff (access=manage) list. */
   approvalStatus?: string;
+  /** Administrator's note when a course was sent back (only on the manage list). */
+  approvalNote?: string;
 }
 
 // Messages API Types (BACKEND_UPDATE_REQUIREMENTS)

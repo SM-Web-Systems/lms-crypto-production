@@ -14,6 +14,13 @@ import {ErrorBanner} from '@/components/ErrorBanner';
 import {LoadingView} from '@/components/LoadingView';
 import {PushNotificationSettings} from '@/components/PushNotifications';
 
+/** "2026-11-30 10:00:00" (UTC from the server) as a readable local date and time; unreadable values are shown as they came. */
+function formatWhen(value?: string | null): string {
+  if (!value) return 'Unknown';
+  const d = new Date(/Z|[+-]\d\d:?\d\d$/.test(value) ? value : value.replace(' ', 'T') + 'Z');
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleString();
+}
+
 export default function AccountScreen(){
   const {user,isLoading,logout,refresh}=useAuth();
   const router=useRouter();
@@ -60,8 +67,8 @@ export default function AccountScreen(){
       <Text className="my-2">Revoke a session to sign that device out. Revoking this device returns you to sign in.</Text>
       {errors.sessions ? <ErrorBanner message={errors.sessions} onRetry={()=>{void load('sessions');}}/> : sessions===null ? <Text>Loading sessions…</Text> : sessions.length===0 ? <Text>No active sessions found.</Text> : sessions.map(session=><View key={session.id} className="mt-3 gap-2 rounded-lg border border-neutral-200 p-3">
         <Text className="font-semibold">{session.current?'This device':'Another session'}</Text>
-        <Text>{session.user_agent||'Unknown device'}</Text><Text>Last active: {session.last_active}</Text>
-        {session.ip_address ? <Text>IP: {session.ip_address}</Text> : null}
+        <Text>{session.user_agent||'Unknown device'}</Text><Text>Last active: {formatWhen(session.last_active)}</Text>
+        {session.ip_address ? <Text>Network address: {session.ip_address}</Text> : null}
         {revokeId===session.id ? <>
           <Text>Revoke this session?</Text>
           <Button label="Confirm revoke" disabled={!!busy} onPress={()=>act('revoke',async()=>{
@@ -79,7 +86,7 @@ export default function AccountScreen(){
       <Button label="Request data export" disabled={!!busy} onPress={()=>act('export',async()=>{await accountService.requestExport();await load('exports');setMessage('Export requested. Refresh its status when ready.');})}/>
       {feedback(['export','download'])}
       {errors.exports ? <ErrorBanner message={errors.exports} onRetry={()=>{void load('exports');}}/> : exports===null ? <Text>Loading exports…</Text> : exports.length===0 ? <Text>No recent data exports.</Text> : exports.map(file=><View key={file.id} className="my-2 gap-2 rounded-lg border border-neutral-200 p-3">
-        <Text>{file.created_at} · {file.status}</Text>
+        <Text>{formatWhen(file.created_at)} · {file.status.charAt(0).toUpperCase() + file.status.slice(1)}</Text>
         {file.status==='failed' ? <Text>Preparation failed. Please try again later or contact support.</Text> : null}
         {file.status==='ready' ? <Button label="Download data export" disabled={!!busy} onPress={()=>act('download',()=>accountService.downloadExport(file.id))}/> : null}
       </View>)}

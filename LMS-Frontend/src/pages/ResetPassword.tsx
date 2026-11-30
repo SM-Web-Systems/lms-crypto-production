@@ -83,7 +83,7 @@ const ResetPassword: React.FC = () => {
           </div>
 
           {error && (
-            <div className="rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3">
+            <div role="alert" className="rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3">
               {error}{' '}
               {error.toLowerCase().includes('invalid') ||
               error.toLowerCase().includes('expired') ? (
@@ -162,7 +162,7 @@ const ResetPassword: React.FC = () => {
               Back to sign in
             </Link>
             {' · '}
-            <Link to="/forgot-password?method=email" className="text-gray-400 hover:underline text-xs">
+            <Link to="/forgot-password?method=email" className="text-gray-600 hover:underline text-xs">
               Request new link
             </Link>
           </p>

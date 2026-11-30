@@ -37,9 +37,11 @@ export function ApprovalStatusBadge({ status }: { status?: CourseApprovalStatus 
  * Course approval on the course editor: a lecturer submits a draft, an administrator approves it
  * or sends it back. The server enforces who may do what; this only shows the matching buttons.
  */
-export default function CourseApprovalPanel({ courseId, status, onChanged }: {
+export default function CourseApprovalPanel({ courseId, status, sentBackNote, onChanged }: {
   courseId: string;
   status?: CourseApprovalStatus;
+  /** The administrator's note when the course was sent back. */
+  sentBackNote?: string;
   onChanged: () => void;
 }) {
   const { user } = useAuth();
@@ -72,6 +74,11 @@ export default function CourseApprovalPanel({ courseId, status, onChanged }: {
       </div>
       <CardContent className="space-y-3 pt-4 pb-5">
         <p className="text-xs text-neutral-500">{help}</p>
+        {status === 'rejected' && sentBackNote && (
+          <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" data-testid="sent-back-note">
+            <span className="font-medium">Note from the administrator: </span>{sentBackNote}
+          </p>
+        )}
         {canSubmit && (
           <Button type="button" size="sm" disabled={busy}
             onClick={() => void run(() => courseService.submitForApproval(courseId), 'Submitted for approval.', 'Could not submit the course.')}>

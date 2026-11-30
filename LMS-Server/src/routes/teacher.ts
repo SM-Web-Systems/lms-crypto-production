@@ -96,6 +96,26 @@ router.post('/teacher/classes', authenticate, requirePermission('group.create'),
   res.status(201).json({ success: true, data: { id, name: name.trim(), groupType: 'class' } });
 });
 
+// PUT /teacher/classes/:id — rename own class
+router.put('/teacher/classes/:id', authenticate, requirePermission('group.manage'), (req, res: Response) => {
+  const { userId } = (req as AuthRequest).user!;
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  if (!name || name.length > 120) {
+    res.status(400).json({ success: false, error: 'Class name is required (up to 120 characters)' });
+    return;
+  }
+  const cls = queryOne<{ owner_user_id: string }>(
+    "SELECT owner_user_id FROM user_groups WHERE id = ? AND group_type = 'class'",
+    [req.params.id]
+  );
+  if (!cls || cls.owner_user_id !== userId) {
+    res.status(404).json({ success: false, error: 'Class not found' });
+    return;
+  }
+  execute('UPDATE user_groups SET name = ? WHERE id = ?', [name, req.params.id]);
+  res.json({ success: true, data: { id: req.params.id, name } });
+});
+
 // DELETE /teacher/classes/:id — delete own class
 router.delete('/teacher/classes/:id', authenticate, requirePermission('group.manage'), (req, res: Response) => {
   const { userId } = (req as AuthRequest).user!;

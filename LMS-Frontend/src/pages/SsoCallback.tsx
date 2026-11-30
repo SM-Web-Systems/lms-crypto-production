@@ -76,8 +76,8 @@ const SsoCallback: React.FC = () => {
       <div className="min-h-screen bg-gradient-to-br from-primary-dark to-primary-medium flex items-center justify-center px-4">
         <div className="max-w-md w-full bg-white rounded-2xl shadow-xl p-8 text-center space-y-4">
           <h2 className="text-xl font-bold text-gray-900">Sign-in failed</h2>
-          <p className="text-sm text-red-600">{error}</p>
-          {recoverable && <button onClick={() => {setError(null);setAttempt(value=>value+1);}} className="rounded-lg bg-accent-teal px-4 py-2 text-white">Retry connection</button>}
+          <p role="alert" className="text-sm text-red-600">{error}</p>
+          {recoverable && <button type="button" onClick={() => {setError(null);setAttempt(value=>value+1);}} className="rounded-lg bg-accent-teal px-4 py-2 text-white">Retry connection</button>}
           <a
             href="/login"
             className="inline-block mt-4 bg-primary-600 hover:bg-primary-700 text-white font-semibold py-2 px-6 rounded-lg transition-colors"

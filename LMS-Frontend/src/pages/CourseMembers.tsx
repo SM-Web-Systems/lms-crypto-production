@@ -35,6 +35,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { getErrorMessage } from '../utils/apiError';
+import { usePageNotice } from '../hooks/usePageNotice';
 
 type Member = { id: string; name: string; email: string };
 
@@ -65,6 +66,7 @@ function pickCohortHint(): string {
 }
 
 const CourseMembers: React.FC = () => {
+  const { showError, banner } = usePageNotice();
   const navigate = useNavigate();
   const { user } = useAuth();
   const userId = user?.id ?? '';
@@ -253,7 +255,7 @@ const CourseMembers: React.FC = () => {
       setEditingCodesForId(null);
     } catch (e) {
       console.error(e);
-      alert(getErrorMessage(e, 'Could not save course codes.'));
+      showError(e, 'Could not save course codes.');
     } finally {
       setSavingCodes(false);
     }
@@ -284,7 +286,7 @@ const CourseMembers: React.FC = () => {
       setManagingCourseId(null);
     } catch (e) {
       console.error(e);
-      alert(getErrorMessage(e, 'Could not add that member.'));
+      showError(e, 'Could not add that member.');
     }
   };
 
@@ -296,7 +298,7 @@ const CourseMembers: React.FC = () => {
       setAllUsers(users);
     } catch (e) {
       console.error(e);
-      alert(getErrorMessage(e, 'Could not remove that member.'));
+      showError(e, 'Could not remove that member.');
     }
   };
 
@@ -449,6 +451,7 @@ const CourseMembers: React.FC = () => {
 
   return (
     <div className="pb-10 space-y-8">
+      {banner}
       {/* Hero — matches student dashboard rhythm */}
       <section className="relative overflow-hidden rounded-2xl border border-neutral-200/90 bg-gradient-to-br from-accent-teal/[0.12] via-white to-primary-50/90 shadow-updraft ring-1 ring-neutral-900/[0.04]">
         <div

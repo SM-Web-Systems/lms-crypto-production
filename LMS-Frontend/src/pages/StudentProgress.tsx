@@ -334,7 +334,7 @@ const StudentProgress: React.FC = () => {
                   {!c.hasApprovedSubmission && c.requiredQuizzes.length === 0 && !c.canApplyForCertificate && (
                     <div className="flex items-start gap-2 text-sm text-amber-800">
                       <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" aria-hidden />
-                      No approved submission yet. Upload your work from the Submissions tab.
+                      No approved submission yet. Upload your work under My Submissions in the menu.
                     </div>
                   )}
 

@@ -20,6 +20,7 @@ import { StatusBadge, fmtSize } from '../components/StatusBadge';
 import { hasCapability } from '../utils/authorization';
 import { usePendingTaGrades } from '../context/usePendingTaGrades';
 import { TaGradeApprovals } from '../components/TaGradeApprovals';
+import { usePageNotice } from '../hooks/usePageNotice';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -32,6 +33,7 @@ interface CourseItem {
 // ─── Main component ───────────────────────────────────────────────────────────
 
 const LecturerSubmissions: React.FC = () => {
+  const { showError, banner } = usePageNotice();
   const { user } = useAuth();
   const {
     submissions, submissionsPagination, submissionsLoading, submissionsError,
@@ -121,7 +123,7 @@ const LecturerSubmissions: React.FC = () => {
 
   const handleDownload = async (id: string) => {
     try { await downloadSubmission(id); }
-    catch (err) { alert(getErrorMessage(err, 'Could not download.')); }
+    catch (err) { showError(err, 'Could not download.'); }
   };
 
 
@@ -137,6 +139,7 @@ const LecturerSubmissions: React.FC = () => {
 
   return (
     <div>
+      {banner}
       <div className="mb-6">
         <h1 className="text-3xl font-bold text-gray-900">Submission Review</h1>
         <p className="text-gray-600 mt-1">Review and grade student submissions for your courses</p>

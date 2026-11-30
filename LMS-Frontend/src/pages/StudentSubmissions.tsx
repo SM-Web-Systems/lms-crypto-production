@@ -5,9 +5,13 @@ import Button from '../components/Button';
 import Input, { TextArea } from '../components/Input';
 import Modal from '../components/Modal';
 import { getErrorMessage } from '../utils/apiError';
+import { useConfirmAction } from '../hooks/useConfirmAction';
+import { usePageNotice } from '../hooks/usePageNotice';
 import { Upload, FileText, CheckCircle, XCircle, Clock, Trash2, Loader2 } from 'lucide-react';
 
 const StudentSubmissions: React.FC = () => {
+  const { ask, dialog } = useConfirmAction();
+  const { showSuccess, banner } = usePageNotice();
   const { 
     submissions, 
     submissionsLoading, 
@@ -62,13 +66,13 @@ const StudentSubmissions: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
-    if (window.confirm('Are you sure you want to delete this submission?')) {
-      try {
-        await deleteSubmission(id);
-      } catch (error) {
-        alert(getErrorMessage(error, 'Could not delete the submission.'));
-      }
-    }
+    const done = await ask({
+      title: 'Delete this submission?',
+      description: 'Your teacher will no longer see it. This cannot be undone.',
+      confirmLabel: 'Delete submission',
+      action: async () => { await deleteSubmission(id); },
+    });
+    if (done) showSuccess('Submission deleted.');
   };
 
   const formatFileSize = (bytes: number) => {
@@ -88,6 +92,8 @@ const StudentSubmissions: React.FC = () => {
 
   return (
     <div>
+      {banner}
+      {dialog}
       <div className="flex justify-between items-center mb-8">
         <div>
           <h1 className="text-3xl font-bold text-gray-900">My Submissions</h1>

@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
-import { View, Text, ScrollView, Alert } from 'react-native';
+import { View, Text, ScrollView, Alert, Share } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { backOr } from '@/utils/navigation';
 import * as Linking from 'expo-linking';
@@ -86,6 +86,16 @@ export default function CertificateDetailScreen() {
     const url = credentialService.getVerificationUrl(credential.credentialId);
     await Clipboard.setStringAsync(url);
     Alert.alert('Copied', 'Verification link copied to clipboard.');
+  }, [credential]);
+
+  const handleShareVerificationUrl = useCallback(async () => {
+    if (!credential) return;
+    const url = credentialService.getVerificationUrl(credential.credentialId);
+    try {
+      await Share.share({ message: `Verify my certificate: ${url}`, url });
+    } catch {
+      Alert.alert('Could not share', 'Copy the verification link instead.');
+    }
   }, [credential]);
 
   const handleDownloadPdf = useCallback(async () => {
@@ -187,14 +197,14 @@ export default function CertificateDetailScreen() {
         {credential.txHash ? (
           <DetailRow
             icon="link-outline"
-            label="Transaction Hash"
+            label="Blockchain receipt"
             value={`${credential.txHash.slice(0, 12)}…${credential.txHash.slice(-8)}`}
           />
         ) : null}
         {credential.sorobanTokenId != null ? (
           <DetailRow
             icon="pricetag-outline"
-            label="Token ID"
+            label="Certificate number"
             value={`#${credential.sorobanTokenId}`}
           />
         ) : null}
@@ -232,6 +242,13 @@ export default function CertificateDetailScreen() {
           onPress={handleDownloadPdf}
           loading={downloading}
           disabled={downloading}
+        />
+
+        <Button
+          label="Share Verification Link"
+          variant="outline"
+          leftIcon={<Ionicons name="share-outline" size={18} color={brand.accent.teal} />}
+          onPress={handleShareVerificationUrl}
         />
 
         <Button

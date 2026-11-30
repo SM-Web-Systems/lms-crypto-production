@@ -43,6 +43,7 @@ const AdminDocuments = React.lazy(() => import('./pages/AdminDocuments'));
 const AdminCourse = React.lazy(() => import('./pages/AdminCourse'));
 const AdminQuizzes = React.lazy(() => import('./pages/AdminQuizzes'));
 const AdminCertificates = React.lazy(() => import('./pages/AdminCertificates'));
+const AdminAuditLog = React.lazy(() => import('./pages/AdminAuditLog'));
 const AdminRewards = React.lazy(() => import('./pages/AdminRewards'));
 const AdminPlatformCredit = React.lazy(() => import('./pages/AdminPlatformCredit'));
 const SponsorDashboard = React.lazy(() => import('./pages/SponsorDashboard'));
@@ -485,6 +486,16 @@ export function AppRoutes() {
           <ProtectedRoute allowedWorkspace="admin">
             <Layout>
               <AdminRewards />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/audit-log"
+        element={
+          <ProtectedRoute allowedWorkspace="admin">
+            <Layout>
+              <AdminAuditLog />
             </Layout>
           </ProtectedRoute>
         }

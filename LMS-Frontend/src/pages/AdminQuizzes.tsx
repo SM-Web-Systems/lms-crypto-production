@@ -26,6 +26,8 @@ import { ApiRequestError, getErrorMessage } from '../utils/apiError';
 import { AdminQuizPreview } from '../components/AdminQuizPreview';
 import { useAuth } from '../context/useAuth';
 import { hasCapability } from '../utils/authorization';
+import { useConfirmAction } from '../hooks/useConfirmAction';
+import { usePageNotice } from '../hooks/usePageNotice';
 
 function newTempId(): string {
   return 'tmp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
@@ -55,7 +57,7 @@ const CSV_TEMPLATE_ROWS = [
 ];
 const CSV_TEMPLATE = [CSV_TEMPLATE_HEADER, ...CSV_TEMPLATE_ROWS].join('\n');
 
-async function downloadAnswerKeys() {
+async function downloadAnswerKeys(onError: (message: string) => void) {
   try {
     const { default: api } = await import('../services/api');
     const res = await api.get<unknown>('/quizzes/answer-keys');
@@ -67,7 +69,7 @@ async function downloadAnswerKeys() {
     a.click();
     URL.revokeObjectURL(a.href);
   } catch (e) {
-    alert('Failed to export answer keys: ' + String(e instanceof Error ? e.message : e));
+    onError('Failed to export answer keys: ' + String(e instanceof Error ? e.message : e));
   }
 }
 
@@ -200,6 +202,8 @@ function parseQuizCSV(raw: string): ParsedCSV {
 
 const AdminQuizzes: React.FC = () => {
   const { user } = useAuth();
+  const { ask, dialog } = useConfirmAction();
+  const { showError, banner } = usePageNotice();
   // Admins manage every quiz; a lecturer manages only quizzes on courses they manage (the server enforces this too).
   const isAdmin = hasCapability(user, 'course.delete');
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
@@ -434,18 +438,24 @@ const AdminQuizzes: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm('Delete this quiz? This cannot be undone.')) return;
+    const done = await ask({
+      title: 'Delete this quiz?',
+      description: 'Learners will no longer see it. This cannot be undone.',
+      confirmLabel: 'Delete quiz',
+      action: async () => { await quizService.delete(id); },
+    });
+    if (!done) return;
     try {
-      await quizService.delete(id);
-      const list = await quizService.getAll();
-      setQuizzes(list);
+      setQuizzes(await quizService.getAll());
     } catch (e) {
-      alert(getErrorMessage(e, 'Could not delete the quiz.'));
+      showError(e, 'Could not reload the quizzes.');
     }
   };
 
   return (
     <div>
+      {banner}
+      {dialog}
       <div className="mb-8 flex items-center">
         <ClipboardList className="h-8 w-8 text-primary-600 mr-3 shrink-0" />
         <div>
@@ -475,7 +485,7 @@ const AdminQuizzes: React.FC = () => {
               <Download className="h-4 w-4 mr-2" />
               Download CSV template
             </Button>
-            <Button variant="outline" onClick={() => void downloadAnswerKeys()}>
+            <Button variant="outline" onClick={() => void downloadAnswerKeys((m) => showError(m, m))}>
               <FileSpreadsheet className="h-4 w-4 mr-2" />
               Export answer keys
             </Button>

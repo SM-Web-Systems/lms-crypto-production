@@ -137,6 +137,34 @@ router.post(
   },
 );
 
+// PUT /employer/teams/:id — rename own team
+router.put(
+  '/employer/teams/:id',
+  authenticate,
+  requirePermission('group.manage'),
+  (req: AuthRequest, res: Response): void => {
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    if (!name || name.length > 120) {
+      res.status(400).json({ success: false, error: { code: ErrorCodes.VALIDATION_ERROR, message: 'Team name is required (up to 120 characters)' } });
+      return;
+    }
+    const team = queryOne<{ owner_user_id: string }>(
+      `SELECT owner_user_id FROM user_groups WHERE id = ? AND group_type = 'team'`,
+      [req.params.id],
+    );
+    if (!team) {
+      res.status(404).json({ success: false, error: { code: ErrorCodes.NOT_FOUND, message: 'Team not found' } });
+      return;
+    }
+    if (team.owner_user_id !== req.user!.userId) {
+      res.status(403).json({ success: false, error: { code: ErrorCodes.FORBIDDEN, message: 'Not your team' } });
+      return;
+    }
+    execute('UPDATE user_groups SET name = ? WHERE id = ?', [name, req.params.id]);
+    res.json({ success: true, data: { id: req.params.id, name } });
+  },
+);
+
 // DELETE /employer/teams/:id — delete own team
 router.delete(
   '/employer/teams/:id',
