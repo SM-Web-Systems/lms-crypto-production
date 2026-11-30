@@ -13,6 +13,7 @@ import { startNftTtlKeeper, stopNftTtlKeeper } from './services/nftTtlKeeper.js'
 import { processExpiredDeletions } from './services/deletionService.js';
 import { runWhenWriterHoldReleased } from './services/writerHold.js';
 import { startRewardReconciliation } from './services/rewards/rewardReconciliationService.js';
+import { startPayoutSettler } from './services/rewards/rewardPayoutService.js';
 import { startBackingDepositWatcher } from './services/rewards/backingDepositWatcher.js';
 import { startAmmaActivationWorker } from './services/ammaActivationService.js';
 
@@ -76,6 +77,8 @@ function startServer() {
         // Start deletion finalization scheduler — runs daily (24h interval)
         startDeletionScheduler();
         startRewardReconciliation();
+        // Settles reward payouts left on "Sending" past their time bound (F38); never sends a payment
+        startPayoutSettler();
         startBackingDepositWatcher();
         startAmmaActivationWorker();
         // Keeps the certificate NFT contract from archiving (off unless NFT_TTL_KEEPER_ENABLED=true)
