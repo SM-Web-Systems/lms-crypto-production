@@ -3,6 +3,7 @@ import { Account, Asset, Horizon, Keypair, Memo, Networks, NotFoundError, Operat
 import { db } from '../../config/database.js';
 import { RewardError } from './rewardErrors.js';
 import { treasuryBudgetStroops } from './treasuryPilot.js';
+import logger from '../../utils/logger.js';
 
 /**
  * Pays a verified reward claim from the reward pool to the wallet the learner proved they control.
@@ -14,6 +15,12 @@ import { treasuryBudgetStroops } from './treasuryPilot.js';
  * Each attempt is recorded (with its transaction hash and time bound) BEFORE it is submitted, so a
  * crash or a Horizon timeout never leads to a second payment: an unresolved attempt is looked up by
  * hash and is only replaced once its time bound has passed without it reaching the ledger.
+ *
+ * Payouts from one pool wallet are sent one at a time (F38): two payouts built at the same moment read the same sequence
+ * number from the network, so only one of them can ever reach the ledger. An attempt that is still unresolved after its time
+ * bound is settled by a background check (and whenever the learner lists their claims), so it never stays "Sending" for good:
+ * it becomes paid if its hash is on the ledger, and failed otherwise, which lets the learner retry it. Nothing is re-sent
+ * automatically; a new attempt is only made when the learner (or an admin acting for them) asks for it.
  */
 
 export const PAYOUT_TIMEOUT_S = 60;
@@ -136,6 +143,58 @@ const settle = (claimId: string, hash: string, status: 'paid' | 'failed', ledger
   db.prepare(`UPDATE reward_claim_payouts SET status = ?, ledger = ?, error = ?, updated_at = ?
     WHERE claim_id = ? AND tx_hash = ? AND status = 'submitted'`).run(status, ledger, error, now, claimId, hash);
 
+/**
+ * Settles an unresolved attempt: paid or failed when Horizon knows its hash, failed once its time bound (plus a grace
+ * period) has passed without it reaching the ledger (an expired transaction can never be applied), otherwise left as is.
+ */
+async function resolveSubmitted(horizon: PayoutHorizon, r: PayoutRow, now: number): Promise<void> {
+  const onLedger = await horizon.transaction(r.tx_hash);
+  if (onLedger) {
+    settle(r.claim_id, r.tx_hash, onLedger.successful ? 'paid' : 'failed', onLedger.ledger, onLedger.successful ? null : 'failed on ledger', now);
+  } else if (now > r.max_time * 1000 + SETTLE_GRACE_MS) {
+    settle(r.claim_id, r.tx_hash, 'failed', null, 'expired before reaching the ledger', now);
+  }
+}
+
+/**
+ * Settles every unresolved attempt whose time bound has passed (only one learner's when userId is given). It reads the
+ * network and updates the LMS record only; it never sends a payment. Returns how many attempts it looked at.
+ */
+export async function resolveStalePayouts(now = Date.now(), userId?: string): Promise<number> {
+  const cfg = payoutConfiguration();
+  if (!cfg) return 0;
+  const cutoff = Math.floor((now - SETTLE_GRACE_MS) / 1000);
+  const stale = (userId
+    ? db.prepare(`SELECT p.* FROM reward_claim_payouts p JOIN reward_claims c ON c.id = p.claim_id
+        WHERE p.network = ? AND p.status = 'submitted' AND p.max_time < ? AND c.user_id = ? LIMIT 50`).all(cfg.network, cutoff, userId)
+    : db.prepare(`SELECT * FROM reward_claim_payouts WHERE network = ? AND status = 'submitted' AND max_time < ? LIMIT 50`)
+      .all(cfg.network, cutoff)) as PayoutRow[];
+  for (const r of stale) await resolveSubmitted(cfg.horizon, r, now);
+  return stale.length;
+}
+
+/**
+ * One payout at a time per pool wallet, within this process (the API runs as a single process). Each caller waits for the
+ * previous payout from the same pool to be submitted and answered before it reads the pool's sequence number.
+ */
+const poolQueues = new Map<string, Promise<unknown>>();
+export function withPoolLock<T>(pool: string, work: () => Promise<T>): Promise<T> {
+  const previous = poolQueues.get(pool) ?? Promise.resolve();
+  const run = previous.then(work, work);
+  const tail = run.catch(() => undefined);
+  poolQueues.set(pool, tail);
+  void tail.then(() => { if (poolQueues.get(pool) === tail) poolQueues.delete(pool); });
+  return run;
+}
+
+/**
+ * The last sequence number each pool used for a payout that reached the ledger. Horizon can briefly report an older
+ * sequence just after a payout; building on it would reuse a number that is already spent.
+ */
+const lastLedgerSequence = new Map<string, bigint>();
+/** Tests only. */
+export function resetPayoutQueuesForTests() { poolQueues.clear(); lastLedgerSequence.clear(); }
+
 export function payoutStatus(userId: string, claimId: string): PayoutResult | null {
   const r = db.prepare(`SELECT p.* FROM reward_claim_payouts p JOIN reward_claims c ON c.id = p.claim_id
     WHERE p.claim_id = ? AND c.user_id = ?`).get(claimId, userId) as PayoutRow | undefined;
@@ -155,21 +214,30 @@ export async function payRewardClaim(userId: string, claimId: string, now = Date
   let previous = row(claimId);
   if (previous?.status === 'paid') return result(previous);
   if (previous?.status === 'submitted') {
-    const onLedger = await cfg.horizon.transaction(previous.tx_hash);
-    if (onLedger) {
-      settle(claimId, previous.tx_hash, onLedger.successful ? 'paid' : 'failed', onLedger.ledger, onLedger.successful ? null : 'failed on ledger', now);
-    } else if (now > previous.max_time * 1000 + SETTLE_GRACE_MS) {
-      settle(claimId, previous.tx_hash, 'failed', null, 'expired before reaching the ledger', now);
-    } else {
-      return result(previous);
-    }
+    await resolveSubmitted(cfg.horizon, previous, now);
     previous = row(claimId)!;
-    if (previous.status === 'paid') return result(previous);
+    if (previous.status !== 'failed') return result(previous);
   }
 
+  return withPoolLock(cfg.signer.publicKey(), () => sendPayout(cfg, claim, previous, now));
+}
+
+type PayoutConfig = NonNullable<ReturnType<typeof payoutConfiguration>>;
+
+/** Builds, records and submits one attempt. Runs inside the pool's lock, so no two attempts share a sequence number. */
+async function sendPayout(cfg: PayoutConfig, claim: { id: string; destination: string; amount_stroops: number },
+  previous: PayoutRow | undefined, now: number): Promise<PayoutResult> {
+  const claimId = claim.id;
+  now = Math.max(now, Date.now()); // time spent waiting for the lock must not shorten this attempt's time bound
+  // Another request for this claim may have sent it while this one waited for the lock.
+  const latest = row(claimId);
+  if (latest && (latest.status !== 'failed' || latest.tx_hash !== previous?.tx_hash)) return result(latest);
+
   const activation = (await cfg.horizon.sequence(claim.destination)) === null ? ACTIVATION_RESERVE_STROOPS : 0;
-  const sourceSequence = await cfg.horizon.sequence(cfg.signer.publicKey());
-  if (sourceSequence === null) throw new RewardError('PAYOUT_UNAVAILABLE', 'The reward pool account was not found.', 503);
+  const networkSequence = await cfg.horizon.sequence(cfg.signer.publicKey());
+  if (networkSequence === null) throw new RewardError('PAYOUT_UNAVAILABLE', 'The reward pool account was not found.', 503);
+  const usedSequence = lastLedgerSequence.get(cfg.signer.publicKey());
+  const sourceSequence = usedSequence !== undefined && usedSequence > BigInt(networkSequence) ? usedSequence.toString() : networkSequence;
 
   const maxTime = Math.floor(now / 1000) + PAYOUT_TIMEOUT_S;
   const tx = new TransactionBuilder(new Account(cfg.signer.publicKey(), sourceSequence), {
@@ -232,9 +300,29 @@ export async function payRewardClaim(userId: string, claimId: string, now = Date
   try {
     const submitted = await cfg.horizon.submit(envelope);
     settle(claimId, hash, 'paid', submitted.ledger, null, now);
+    lastLedgerSequence.set(cfg.signer.publicKey(), BigInt(tx.sequence));
   } catch (err) {
     if (err instanceof PayoutSubmitError && err.kind === 'rejected') settle(claimId, hash, 'failed', null, err.message.slice(0, 500), now);
     // Unknown outcome: stays 'submitted' and is resolved by hash on the next call.
   }
   return result(row(claimId)!);
+}
+
+let settlerTimer: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Every minute, settles payouts left unresolved past their time bound (paid if on the ledger, failed otherwise, so the
+ * learner sees Retry). Reads the network only and never sends a payment. Off when REWARD_PAYOUT_SETTLER=off.
+ */
+export function startPayoutSettler(): void {
+  if (settlerTimer || process.env.REWARD_PAYOUT_SETTLER === 'off') return;
+  const run = () => {
+    let configured = false;
+    try { configured = payoutConfiguration() !== null; } catch { return; }
+    if (!configured) return;
+    resolveStalePayouts().catch(err => logger.error({ module: 'reward-payouts', err }, 'Unresolved reward payouts could not be checked'));
+  };
+  settlerTimer = setInterval(run, 60_000);
+  settlerTimer.unref();
+  setTimeout(run, 30_000).unref();
 }

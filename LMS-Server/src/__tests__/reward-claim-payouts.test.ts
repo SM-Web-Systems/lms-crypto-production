@@ -8,7 +8,7 @@ import { db } from '../config/database.js';
 import { makeToken } from './helpers/auth.js';
 import { claimableStroops, createRewardClaim, verifyRewardClaim } from '../services/rewards/rewardClaimService.js';
 import {
-  ACTIVATION_RESERVE_STROOPS, payRewardClaim, payoutMemo, PayoutSubmitError, setPayoutHorizonForTests, stroopsToXlm, PAYOUT_TIMEOUT_S, type PayoutHorizon,
+  ACTIVATION_RESERVE_STROOPS, payRewardClaim, payoutMemo, PayoutSubmitError, resetPayoutQueuesForTests, setPayoutHorizonForTests, stroopsToXlm, PAYOUT_TIMEOUT_S, type PayoutHorizon,
 } from '../services/rewards/rewardPayoutService.js';
 
 const HASH = bcrypt.hashSync('password123', 4);
@@ -57,6 +57,7 @@ beforeEach(() => {
   });
   horizon = new FakeHorizon();
   setPayoutHorizonForTests(horizon);
+  resetPayoutQueuesForTests();
 });
 afterEach(() => {
   for (const k of ENV) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
