@@ -12,6 +12,8 @@ import { UserPlus, Edit, Trash2, Mail, BookOpen, Loader2, KeyRound, Upload, Down
 import { Student, CreateStudentData, UpdateStudentData } from '../types/api';
 import { getErrorMessage } from '../utils/apiError';
 import { useListParams } from '../hooks/useListParams';
+import { useConfirmAction } from '../hooks/useConfirmAction';
+import { usePageNotice } from '../hooks/usePageNotice';
 import { Pagination, SearchInput, SkeletonRows } from '../components/Pagination';
 
 const WALLET_FILTERS = ['linked', 'none', 'existing_account'] as const;
@@ -54,6 +56,8 @@ function parseCSV(text: string): CreateStudentData[] {
 // ─── Component ───────────────────────────────────────────────────────────────
 
 const AdminStudents: React.FC = () => {
+  const { ask, dialog } = useConfirmAction();
+  const { showSuccess, banner } = usePageNotice();
   const {
     students,
     studentsPagination,
@@ -193,14 +197,13 @@ const AdminStudents: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
-    if (window.confirm('Delete this student? All their submissions will also be deleted.')) {
-      try {
-        await deleteStudent(id);
-        void loadStudents();
-      } catch (error) {
-        alert(getErrorMessage(error, 'Could not delete the student.'));
-      }
-    }
+    const done = await ask({
+      title: 'Delete this student?',
+      description: 'All their submissions will also be deleted. This cannot be undone.',
+      confirmLabel: 'Delete student',
+      action: async () => { await deleteStudent(id); },
+    });
+    if (done) { void loadStudents(); showSuccess('Student deleted.'); }
   };
 
   // ── CSV import handlers ───────────────────────────────────────────────────
@@ -252,6 +255,8 @@ const AdminStudents: React.FC = () => {
 
   return (
     <div>
+      {banner}
+      {dialog}
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-3 mb-8">
         <div>

@@ -202,7 +202,7 @@ const Landing: React.FC = () => {
                   to="/login"
                   className="inline-flex justify-center items-center px-7 py-3.5 rounded-full text-[15px] font-semibold bg-primary-dark text-white hover:bg-primary-medium transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-accent-teal shadow-sm"
                 >
-                  Continue to Sign in
+                  Sign in
                   <ArrowRight className="w-4 h-4 ml-2" />
                 </Link>
                 {/* UX-025: new learners need a way in that is not only the sign-in page. */}
@@ -284,7 +284,7 @@ const Landing: React.FC = () => {
                 to="/login"
                 className="mt-8 inline-flex items-center text-sm font-bold text-accent-teal hover:text-accent-teal-hover"
               >
-                Open workspace
+                Sign in
                 <ArrowRight className="w-4 h-4 ml-1" />
               </Link>
             </div>
@@ -358,7 +358,7 @@ const Landing: React.FC = () => {
               <Layers className="w-4 h-4 text-accent-teal shrink-0" />
               Prefer the cohort view? Dashboard opens after{' '}
               <Link className="font-semibold text-accent-teal hover:underline whitespace-nowrap" to="/login">
-                sign in →
+                Sign in →
               </Link>
             </p>
           </div>
@@ -376,7 +376,7 @@ const Landing: React.FC = () => {
             to="/login"
             className="inline-flex items-center px-8 py-3.5 rounded-full text-base font-semibold bg-primary-dark text-white hover:bg-primary-medium transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-accent-teal shadow-sm"
           >
-            Sign in to the LMS
+            Sign in
             <ArrowRight className="w-5 h-5 ml-2" />
           </Link>
         </div>

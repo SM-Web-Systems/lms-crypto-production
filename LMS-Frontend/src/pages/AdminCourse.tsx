@@ -36,6 +36,8 @@ import CourseTAPanel from '../components/CourseTAPanel';
 import { toastSuccess } from '../utils/toastBus';
 import BulkUploadModal from '../components/BulkUploadModal';
 import ImportWizard from '../components/ImportWizard';
+import { useConfirmAction } from '../hooks/useConfirmAction';
+import { usePageNotice } from '../hooks/usePageNotice';
 
 type ItemDraft = {
   tempId: string;
@@ -292,6 +294,8 @@ const DEFAULT_CERT_REQUIREMENTS: CourseRequirements = {
 
 const AdminCourse: React.FC = () => {
   const { user } = useAuth();
+  const { ask, dialog } = useConfirmAction();
+  const { showError, showSuccess, banner } = usePageNotice();
   const [searchParams, setSearchParams] = useSearchParams();
   const qNew = searchParams.get('new') === '1';
   const qCourse = searchParams.get('course');
@@ -442,7 +446,7 @@ const AdminCourse: React.FC = () => {
     if (!file || item.type !== 'pdf') return;
     const looksPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
     if (!looksPdf) {
-      alert('Please choose a PDF file (.pdf).');
+      showError('Please choose a PDF file (.pdf).', '');
       return;
     }
     setPdfUploadingItemTempId(item.tempId);
@@ -460,7 +464,7 @@ const AdminCourse: React.FC = () => {
       });
       refreshDocumentsList();
     } catch (e) {
-      alert(getErrorMessage(e, 'Could not upload the PDF. Try again or use Resources → upload there.'));
+      showError(e, 'Could not upload the PDF. Try again or use Resources → upload there.');
     } finally {
       setPdfUploadingItemTempId(null);
     }
@@ -903,22 +907,23 @@ const AdminCourse: React.FC = () => {
       resetToCourseList();
     } catch (e) {
       console.error(e);
-      alert(getErrorMessage(e, 'Could not save the course.'));
+      showError(e, 'Could not save the course.');
     } finally {
       setSaving(false);
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm('Delete this course? Students will no longer see it.')) return;
-    try {
-      await courseService.deleteCourse(id);
-      loadCourses({ silent: true });
-      if (editingId === id) resetToCourseList();
-    } catch (e) {
-      console.error(e);
-      alert(getErrorMessage(e, 'Could not delete the course.'));
-    }
+    const done = await ask({
+      title: 'Delete this course?',
+      description: 'Students will no longer see it.',
+      confirmLabel: 'Delete course',
+      action: async () => { await courseService.deleteCourse(id); },
+    });
+    if (!done) return;
+    loadCourses({ silent: true });
+    if (editingId === id) resetToCourseList();
+    showSuccess('Course deleted.');
   };
 
   const showForm = editingId !== null || courseTitle !== '' || weeks.length > 0;
@@ -929,6 +934,8 @@ const AdminCourse: React.FC = () => {
 
   return (
     <div>
+      {banner}
+      {dialog}
       <div className="mb-8 flex items-center">
         <BookOpen className="h-8 w-8 text-primary-600 mr-3 shrink-0" />
         <div>

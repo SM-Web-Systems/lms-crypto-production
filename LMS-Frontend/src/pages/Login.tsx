@@ -35,7 +35,7 @@ const Login: React.FC = () => {
       const msg = getErrorMessage(err) || 'Invalid email or password.';
       if (msg.toLowerCase().includes('ammawallet') || msg.toLowerCase().includes('sso')) {
         setSsoRequired(true);
-        setError('This account uses AmmaWallet for sign-in. Please use the button above.');
+        setError('This account uses AmmaWallet for sign-in. Please use the Sign in with AmmaWallet button.');
       } else {
         setSsoRequired(false);
         setError(msg);
@@ -61,13 +61,13 @@ const Login: React.FC = () => {
           </div>
 
           {passwordReset && (
-            <div className="rounded-lg bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3">
+            <div role="status" className="rounded-lg bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3">
               Password updated successfully. Sign in with your new password.
             </div>
           )}
 
           {ssoErrorMsg && (
-            <div className="rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm px-4 py-3">
+            <div role="alert" className="rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm px-4 py-3">
               {ssoErrorMsg}
               {(ssoErrorCode === 'email_required' || ssoErrorCode === 'email_unverified') && (
                 <a href={`${AMMA_WALLET_URL}/settings`} className="block mt-2 font-semibold underline">Open AmmaWallet settings</a>
@@ -76,7 +76,7 @@ const Login: React.FC = () => {
           )}
 
           {ssoRequired && (
-            <div className="rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm px-4 py-3">
+            <div role="alert" className="rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm px-4 py-3">
               {error}
             </div>
           )}
@@ -105,7 +105,8 @@ const Login: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowAdminForm((v) => !v)}
-              className="w-full flex items-center justify-center gap-1 text-xs text-gray-400 hover:text-gray-600 transition-colors py-1"
+              aria-expanded={showAdminForm}
+              className="w-full flex items-center justify-center gap-1 text-xs text-gray-600 hover:text-gray-800 transition-colors py-1"
             >
               {showAdminForm ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
               Administrator sign in
