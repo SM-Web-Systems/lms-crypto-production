@@ -36,6 +36,12 @@ CREATE TABLE IF NOT EXISTS users (
   legal_hold_reason TEXT DEFAULT NULL,
   legal_hold_placed_at TEXT DEFAULT NULL,
   legal_hold_review_date TEXT DEFAULT NULL,
+  -- Account access (admin disable / re-enable; roles are kept while disabled)
+  account_status TEXT NOT NULL DEFAULT 'active' CHECK (account_status IN ('active', 'disabled')),
+  disabled_at TEXT DEFAULT NULL,
+  disabled_by TEXT DEFAULT NULL,
+  disabled_reason TEXT DEFAULT NULL,
+  disabled_until TEXT DEFAULT NULL,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now'))
 );

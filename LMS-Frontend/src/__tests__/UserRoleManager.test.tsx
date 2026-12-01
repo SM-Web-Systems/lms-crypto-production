@@ -14,11 +14,19 @@ import { usersService } from '../services/usersService';
 import { rbacService } from '../services/rbacService';
 
 // ── Mock services ──────────────────────────────────────────────────────────
-vi.mock('../services/usersService', () => ({
-  usersService: {
-    getUsers: vi.fn(),
-  },
-}));
+const access = vi.hoisted(() => ({ canManage: false }));
+vi.mock('../services/usersService', () => {
+  const getUsers = vi.fn();
+  return {
+    usersService: {
+      getUsers,
+      // The Users page reads the directory plus whether Disable / Enable is allowed.
+      getDirectory: vi.fn(async () => ({ users: await getUsers(), canManageAccess: access.canManage })),
+      disableUsers: vi.fn(),
+      enableUsers: vi.fn(),
+    },
+  };
+});
 
 vi.mock('../services/rbacService', () => ({
   rbacService: {
@@ -59,6 +67,7 @@ function renderComponent() {
 // ── Setup ──────────────────────────────────────────────────────────────────
 beforeEach(() => {
   vi.clearAllMocks();
+  access.canManage = false;
   (usersService.getUsers as Mock).mockResolvedValue(USERS);
   (rbacService.getRoles as Mock).mockResolvedValue(ROLES);
   (rbacService.getUserRoles as Mock).mockResolvedValue(BOB_ROLES);
@@ -479,5 +488,85 @@ describe('UserRoleManager', () => {
     expect(within(row).queryByRole('button', { name: /manage roles/i })).toBeNull();
     const benRow = screen.getByText('Ben').closest('tr')!;
     expect(within(benRow).getByRole('button', { name: /manage roles/i })).toBeTruthy();
+  });
+});
+
+// ── Account access: disable / enable ───────────────────────────────────────
+describe('UserRoleManager account access', () => {
+  const ACCESS_USERS = [
+    { ...USERS[1], accountStatus: 'active' as const, disabledUntil: null, disabledReason: null, disabledAt: null },
+    { ...USERS[2], accountStatus: 'disabled' as const, disabledUntil: '2027-01-05T00:00:00.000Z', disabledReason: 'On leave', disabledAt: '2026-12-01T08:00:00.000Z' },
+    { id: 'boss', name: 'Boss Account', email: 'b***@example.com', role: 'admin' as const, courseCodes: [], restricted: true, accountStatus: 'active' as const },
+  ];
+
+  it('shows no checkboxes or access controls without permission', async () => {
+    (usersService.getUsers as Mock).mockResolvedValueOnce(ACCESS_USERS);
+    renderComponent();
+    await screen.findByText('Bob Student');
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    // Status is still visible to admins who can read the directory.
+    expect(screen.getByTestId('disabled-badge-u3')).toHaveTextContent(/Disabled until/);
+  });
+
+  it('disables several ticked accounts with a reason and return date, then reloads', async () => {
+    access.canManage = true;
+    (usersService.getUsers as Mock).mockResolvedValue(ACCESS_USERS);
+    (usersService.disableUsers as Mock).mockResolvedValueOnce({
+      results: [{ userId: 'u2', name: 'Bob Student', outcome: 'disabled' }, { userId: 'u3', name: 'Carol Lecturer', outcome: 'updated' }],
+      changed: 2, refused: 0,
+    });
+    const user = userEvent.setup();
+    renderComponent();
+    await screen.findByText('Bob Student');
+    // A higher account can't be ticked.
+    expect(screen.queryByRole('checkbox', { name: 'Select Boss Account' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Select all shown users' }));
+    expect(screen.getByTestId('account-bulk-bar')).toHaveTextContent('2 selected');
+    await user.click(within(screen.getByTestId('account-bulk-bar')).getByRole('button', { name: 'Disable' }));
+
+    const form = screen.getByTestId('account-access-form');
+    // A reason is required.
+    await user.click(within(form).getByRole('button', { name: 'Disable' }));
+    expect(usersService.disableUsers).not.toHaveBeenCalled();
+    await user.type(within(form).getByLabelText(/Reason/), 'Team break');
+    await user.type(within(form).getByLabelText(/Return date/), '2027-01-05');
+    await user.click(within(form).getByRole('button', { name: 'Disable' }));
+
+    await waitFor(() => expect(usersService.disableUsers).toHaveBeenCalledTimes(1));
+    const [ids, reason, until] = (usersService.disableUsers as Mock).mock.calls[0];
+    expect(ids).toEqual(['u2', 'u3']);
+    expect(reason).toBe('Team break');
+    expect(new Date(until).getFullYear()).toBe(2027);
+    expect(await screen.findByTestId('account-access-result')).toHaveTextContent('2 accounts disabled.');
+    expect(usersService.getDirectory).toHaveBeenCalledTimes(2);
+  });
+
+  it('enables one account from its panel and reports refusals', async () => {
+    access.canManage = true;
+    (usersService.getUsers as Mock).mockResolvedValue(ACCESS_USERS);
+    (usersService.enableUsers as Mock).mockResolvedValueOnce({
+      results: [{ userId: 'u3', name: 'Carol Lecturer', outcome: 'refused', message: 'This account is at or above your level.' }], changed: 0, refused: 1,
+    });
+    const user = userEvent.setup();
+    renderComponent();
+    await screen.findByText('Carol Lecturer');
+    const row = screen.getByText('Carol Lecturer').closest('tr')!;
+    await user.click(within(row).getByRole('button', { name: /manage roles/i }));
+    const section = await screen.findByTestId('account-access-section');
+    expect(section).toHaveTextContent('Reason: On leave');
+    await user.click(within(section).getByRole('button', { name: 'Enable account' }));
+    await user.click(within(screen.getByTestId('account-access-form')).getByRole('button', { name: 'Enable' }));
+    await waitFor(() => expect(usersService.enableUsers).toHaveBeenCalledWith(['u3'], undefined));
+    expect(await screen.findByTestId('account-access-result')).toHaveTextContent('0 accounts enabled. 1 not changed: Carol Lecturer (this account is at or above your level).');
+  });
+
+  it('filters by account status', async () => {
+    (usersService.getUsers as Mock).mockResolvedValueOnce(ACCESS_USERS);
+    const user = userEvent.setup();
+    renderComponent();
+    await screen.findByText('Bob Student');
+    await user.selectOptions(screen.getByRole('combobox', { name: /account status/i }), 'disabled');
+    expect(screen.getByText('Carol Lecturer')).toBeInTheDocument();
+    expect(screen.queryByText('Bob Student')).not.toBeInTheDocument();
   });
 });

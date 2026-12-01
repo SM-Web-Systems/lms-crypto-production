@@ -25,6 +25,7 @@ import { ensureRewardDeclineColumns } from './rewardDeclineMigration.js';
 import { backfillTestnetCertificateNetwork } from './certificateNetworkBackfill.js';
 import logger from '../utils/logger.js';
 import { ensurePaymentDeclineColumns } from './paymentDeclineMigration.js';
+import { ensureAccountStatusColumns } from './accountStatusMigration.js';
 import { captureForeignKeyEvidence, assertNoNewForeignKeyEvidence } from './foreignKeyIntegrity.js';
 
 dotenv.config();
@@ -40,6 +41,7 @@ export let db: DatabaseType = opened.database;
 const startupMigrations: Array<() => void> = [];
 
 startupMigrations.push(ensureAuthorizationVersionColumn);
+startupMigrations.push(() => ensureAccountStatusColumns(db));
 
 
 
