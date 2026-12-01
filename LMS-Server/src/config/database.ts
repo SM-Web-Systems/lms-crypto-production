@@ -1902,6 +1902,24 @@ function ensureDeletionColumns(): void {
 }
 startupMigrations.push(ensureDeletionColumns);
 
+/** Account access pause (services/accountAccess.ts). Additive: existing accounts are not paused. */
+function ensureAccountPauseColumns(): void {
+  const hasUsers = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='users'").get();
+  if (!hasUsers) return;
+  const cols = new Set((db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name));
+  const add: Array<[string, string]> = [
+    ['access_paused_from', 'TEXT DEFAULT NULL'],
+    ['access_paused_until', 'TEXT DEFAULT NULL'],
+    ['access_paused_reason', 'TEXT DEFAULT NULL'],
+    ['access_paused_by', 'TEXT DEFAULT NULL'],
+    ['access_paused_set_at', 'TEXT DEFAULT NULL'],
+  ];
+  for (const [name, def] of add) {
+    if (!cols.has(name)) db.exec(`ALTER TABLE users ADD COLUMN ${name} ${def}`);
+  }
+}
+startupMigrations.push(ensureAccountPauseColumns);
+
 /** Invalidate every previously issued JWT after an effective role change. */
 export function ensureAuthorizationVersionColumn(): void {
   const columns = db.pragma('table_info(users)') as Array<{ name: string }>;

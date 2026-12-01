@@ -423,6 +423,8 @@ export interface UserDirectoryItem {
   /** Roster profile membership; does not confer current learning access. */
   studentId?: string | null;
   courseCodes?: string[];
+  /** Present only while the account is paused or has a pause scheduled (admin levels only). */
+  accessPause?: { status: 'paused' | 'scheduled'; from: string | null; until: string | null };
 }
 
 // Analytics Types

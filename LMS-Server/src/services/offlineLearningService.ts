@@ -4,6 +4,7 @@ import { getUserPermissions } from '../middleware/rbac.js';
 import type { JWTPayload } from '../types/index.js';
 import { parseFlatSections } from '../utils/courseHelpers.js';
 import { canAccessCourse } from './courseAccessService.js';
+import { pauseActiveSql } from './accountAccess.js';
 
 /** Approved by the product owner on 22 Nov 2026: a saved course stays usable for up to 14 days offline. */
 const maxLeaseSeconds = 14 * 86_400;
@@ -58,6 +59,7 @@ function currentCourse(actor: JWTPayload, token: string, courseId: string, now: 
        FROM active_sessions s JOIN users u ON u.id = s.user_id
       WHERE s.user_id = ? AND s.token_hash = ? AND s.revoked_at IS NULL
         AND COALESCE(u.deletion_status, '') NOT IN ('pending_deletion', 'finalized')
+        AND NOT ${pauseActiveSql('u')}
         AND (u.password_changed_at IS NULL OR unixepoch(u.password_changed_at) <= ?)`,
     [actor.userId, sessionHash, actor.iat ?? 0],
   );

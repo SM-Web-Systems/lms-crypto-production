@@ -5,6 +5,7 @@ import { JWTPayload } from '../types/index.js';
 import { compatibleRole } from '../services/roleCompatibilityService.js';
 import { getUserRoles } from '../middleware/rbac.js';
 import { db, queryOne, createSession } from './database.js';
+import { assertNotPaused } from '../services/accountAccess.js';
 
 dotenv.config();
 
@@ -31,6 +32,8 @@ export function generateToken(
 ): string {
   // jwtid ensures each token is unique even for identical payloads issued in the same second
   return db.transaction(() => {
+    // No new session for a paused account (services/accountAccess.ts), whatever the sign-in route.
+    assertNotPaused(payload.userId);
     const current = queryOne<{authorization_version:number}>('SELECT authorization_version FROM users WHERE id = ?', [payload.userId]);
     const token = jwt.sign({...payload,role:compatibleRole(payload.userId),roles:getUserRoles(payload.userId),
       authorizationVersion:current?.authorization_version ?? 0},JWT_SECRET,{

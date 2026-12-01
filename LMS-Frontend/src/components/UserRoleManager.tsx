@@ -12,7 +12,7 @@
  * assignable role and displays backend 403 rejections verbatim.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, CardContent, CardTitle } from './Card';
 import { Button } from './Button';
 import { Users, Shield, Search, AlertCircle, Loader2, Info, X } from 'lucide-react';
@@ -22,6 +22,9 @@ import { RoleBadges } from './RoleBadges';
 import { roleLabels } from '../utils/rolePresentation';
 import { RoleRequestQueue } from './RoleRequestQueue';
 import { getErrorMessage } from '../utils/apiError';
+import { AuthContext } from '../context/authSession';
+import { AccountPausePanel, PauseForm } from './AccountPause';
+import { accountAccessService, pauseLabel, type PauseRequest } from '../services/accountAccessService';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type LoadState = 'idle' | 'loading' | 'error' | 'data';
@@ -52,6 +55,14 @@ export function UserRoleManager() {
   const [removingRoleId, setRemovingRoleId] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState('');
   const [mutationSuccess, setMutationSuccess] = useState('');
+
+  // ── Account access pause (holidays, team breaks) ───────────────────────
+  const auth = useContext(AuthContext);
+  const canPause = !!auth?.user?.permissions?.includes('user.suspend');
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkMessage, setBulkMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   // ── Confirmation state ─────────────────────────────────────────────────
   const [confirmAction, setConfirmAction] = useState<{
@@ -166,6 +177,32 @@ export function UserRoleManager() {
     }
   }, [selectedUser, confirmAction, loadUserRoles, roleOptions]);
 
+  // ── Pause several accounts (team break) ────────────────────────────────
+  const togglePicked = useCallback((id: string) => {
+    setPicked(current => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const handleBulkPause = useCallback(async (body: PauseRequest) => {
+    const ids = [...picked];
+    setBulkBusy(true);
+    setBulkMessage(null);
+    try {
+      const { paused } = await accountAccessService.pauseMany(ids, body);
+      setBulkMessage({ ok: true, text: `${paused} account${paused === 1 ? '' : 's'} paused.` });
+      setBulkOpen(false);
+      setPicked(new Set());
+      await loadData();
+    } catch (err) {
+      setBulkMessage({ ok: false, text: getErrorMessage(err) });
+    } finally {
+      setBulkBusy(false);
+    }
+  }, [picked, loadData]);
+
   // ── Derived data ───────────────────────────────────────────────────────
   /** Every role shown in the list, with how many people hold it (for the filter). */
   const roleCounts = useMemo(() => {
@@ -242,6 +279,29 @@ export function UserRoleManager() {
                   ))}
                 </select>
               </div>
+              {canPause && listState === 'data' && (picked.size > 0 || bulkMessage) && (
+                <div className="mb-3 space-y-2">
+                  {picked.size > 0 && !bulkOpen && (
+                    <div className="flex flex-wrap items-center gap-2 text-sm text-neutral-700">
+                      <span>{picked.size} selected</span>
+                      <Button size="sm" variant="outline" onClick={() => { setBulkOpen(true); setBulkMessage(null); }}>
+                        Pause access for {picked.size} selected
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => setPicked(new Set())}>Clear</Button>
+                    </div>
+                  )}
+                  {bulkOpen && (
+                    <PauseForm subject={`${picked.size} account${picked.size === 1 ? '' : 's'}`} busy={bulkBusy}
+                      onCancel={() => setBulkOpen(false)} onSubmit={handleBulkPause} />
+                  )}
+                  {bulkMessage && (
+                    <p role={bulkMessage.ok ? 'status' : 'alert'}
+                      className={`rounded border p-2 text-sm ${bulkMessage.ok ? 'border-green-200 bg-green-50 text-green-700' : 'border-red-200 bg-red-50 text-red-700'}`}>
+                      {bulkMessage.text}
+                    </p>
+                  )}
+                </div>
+              )}
               {listState === 'data' && (search.trim() || roleFilter) && (
                 <p className="mb-2 text-xs text-neutral-500" role="status" data-testid="users-match-count">
                   {filteredUsers.length} of {users.length} users shown.
@@ -279,6 +339,7 @@ export function UserRoleManager() {
                       <table className="block w-full text-sm sm:table">
                         <thead className="sr-only sm:not-sr-only">
                           <tr className="border-b text-left text-neutral-500">
+                            {canPause && <th className="pb-2 pr-2 font-medium"><span className="sr-only">Select</span></th>}
                             <th className="pb-2 font-medium">Name</th>
                             <th className="pb-2 font-medium">Email</th>
                             <th className="pb-2 font-medium">RBAC roles</th>
@@ -294,7 +355,23 @@ export function UserRoleManager() {
                                 selectedUser?.id === u.id ? 'bg-accent-teal/5' : '',
                               ].join(' ')}
                             >
-                              <td className="block font-medium [overflow-wrap:anywhere] sm:table-cell sm:py-2 sm:pr-3">{u.name}</td>
+                              {canPause && (
+                                <td className="block sm:table-cell sm:py-2 sm:pr-2">
+                                  {!u.restricted && (
+                                    <input type="checkbox" checked={picked.has(u.id)} onChange={() => togglePicked(u.id)}
+                                      aria-label={`Select ${u.name}`} className="h-4 w-4" />
+                                  )}
+                                </td>
+                              )}
+                              <td className="block font-medium [overflow-wrap:anywhere] sm:table-cell sm:py-2 sm:pr-3">
+                                {u.name}
+                                {pauseLabel(u.accessPause) && (
+                                  <span className="ml-2 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-xs font-normal text-amber-800"
+                                    data-testid="user-pause-badge">
+                                    {pauseLabel(u.accessPause)}
+                                  </span>
+                                )}
+                              </td>
                               <td className="block text-neutral-500 [overflow-wrap:anywhere] sm:table-cell sm:py-2 sm:pr-3">{u.email}</td>
                               <td className="block sm:table-cell sm:py-2 sm:pr-3">
                                 <RoleBadges subject={u} />
@@ -507,6 +584,13 @@ export function UserRoleManager() {
                     <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded p-2" role="alert">
                       {mutationError}
                     </div>
+                  )}
+
+                  {canPause && (
+                    <AccountPausePanel key={selectedUser.id} userId={selectedUser.id} userName={selectedUser.name}
+                      onChanged={(pause) => setUsers(current => current.map(u => u.id === selectedUser.id
+                        ? { ...u, accessPause: pause.status === 'active' ? undefined : { status: pause.status, from: pause.from, until: pause.until } }
+                        : u))} />
                   )}
                 </div>
               )}

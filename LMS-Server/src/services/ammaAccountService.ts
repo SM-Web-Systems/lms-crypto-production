@@ -5,6 +5,7 @@ import type { AmmaWalletSSOUser, WalletLinkContext } from './ammaWalletSSOServic
 import { ssoWalletConfig } from './ammaWalletSSOService.js';
 import { createRbacAccount, type InitialRoleId } from './rbacAccountService.js';
 import { invalidateAuthorization } from './roleSecurityService.js';
+import { activePause } from './accountAccess.js';
 
 export class SsoPolicyError extends Error {
   constructor(public readonly code: string) { super(code); }
@@ -46,6 +47,7 @@ export function resolveAmmaAccount(identity: AmmaWalletSSOUser, initialRole: Ini
 
     if (user) {
       if ((user as User & {deletion_status?: string}).deletion_status === 'finalized') throw new SsoPolicyError('account_unavailable');
+      if (activePause(user.id)) throw new SsoPolicyError('account_paused');
       // Null is authoritative: current linkage is a sign-in snapshot, never credential history.
       execute(`UPDATE users SET auth_provider = 'ammawallet', ammawallet_user_id = ?,
         walletAddress = ?, wallet_linking_status = ?, ammawallet_issuer = ?, wallet_network = ?, updated_at = datetime('now') WHERE id = ?`,

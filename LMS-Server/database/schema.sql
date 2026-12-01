@@ -36,6 +36,11 @@ CREATE TABLE IF NOT EXISTS users (
   legal_hold_reason TEXT DEFAULT NULL,
   legal_hold_placed_at TEXT DEFAULT NULL,
   legal_hold_review_date TEXT DEFAULT NULL,
+  access_paused_from TEXT DEFAULT NULL,
+  access_paused_until TEXT DEFAULT NULL,
+  access_paused_reason TEXT DEFAULT NULL,
+  access_paused_by TEXT DEFAULT NULL,
+  access_paused_set_at TEXT DEFAULT NULL,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now'))
 );

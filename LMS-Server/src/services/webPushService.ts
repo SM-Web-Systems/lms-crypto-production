@@ -11,6 +11,7 @@ import { createECDH, createPrivateKey, createCipheriv, hkdfSync, randomBytes, ra
 import { db, hashToken } from '../config/database.js';
 import { verifyToken } from '../config/jwt.js';
 import { isWriterHoldActive } from './writerHold.js';
+import { pauseActiveSql } from './accountAccess.js';
 import logger from '../utils/logger.js';
 
 export class WebPushError extends Error {
@@ -163,6 +164,7 @@ function destination(row: Delivery, now: number): Target | undefined {
     JOIN notifications n ON n.id=? AND n.user_id=u.id
     WHERE s.id=? AND s.lease_expires_at>? AND u.authorization_version=s.authorization_version
       AND (u.deletion_status IS NULL OR u.deletion_status='legal_hold')
+      AND NOT ${pauseActiveSql('u')}
       AND (u.password_changed_at IS NULL OR unixepoch(u.password_changed_at)<=s.token_issued_at)
       AND a.revoked_at IS NULL AND unixepoch(a.expires_at)*1000>?
       AND n.read=0 AND NOT EXISTS (SELECT 1 FROM notification_preferences p WHERE p.user_id=u.id AND p.type=n.type AND p.enabled=0)`)

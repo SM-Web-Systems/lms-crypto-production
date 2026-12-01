@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { db } from '../config/database.js';
 import { isWriterHoldActive } from './writerHold.js';
+import { pauseActiveSql } from './accountAccess.js';
 import { pushConfiguration } from './pushInstallationService.js';
 import logger from '../utils/logger.js';
 
@@ -64,6 +65,7 @@ function destination(row:Delivery, now:number): {expo_token:string}|undefined {
     WHERE i.id=? AND i.generation=? AND i.enabled=1 AND i.lease_expires_at>?
       AND i.project_id=? AND u.authorization_version=i.authorization_version
       AND (u.deletion_status IS NULL OR u.deletion_status='legal_hold')
+      AND NOT ${pauseActiveSql('u')}
       AND (u.password_changed_at IS NULL OR unixepoch(u.password_changed_at)<=i.token_issued_at)
       AND s.revoked_at IS NULL AND unixepoch(s.expires_at)*1000>?
       AND n.read=0 AND NOT EXISTS (SELECT 1 FROM notification_preferences p WHERE p.user_id=u.id AND p.type=n.type AND p.enabled=0)`)

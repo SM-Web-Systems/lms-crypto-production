@@ -6,6 +6,7 @@ import { requirePermission } from '../middleware/rbac.js';
 import { AuthRequest, ErrorCodes } from '../types/index.js';
 import { auditLog } from '../services/auditService.js';
 import { RESTRICTED_ROLE } from '../services/directoryVisibilityService.js';
+import { getAccountPause, pauseAccount, pauseAccounts, resumeAccount } from '../services/accountAccessService.js';
 import { privilegeLevel, roleLevelsById, revokeUserRole, getRoleManagementOptions, assignUserRole, replaceUserRoles, updateCustomRolePermissions, deleteCustomRole } from '../services/roleSecurityService.js';
 
 const router = Router();
@@ -50,6 +51,87 @@ router.get('/users/:id/role-options', authenticate, requirePermission('user.assi
 router.put('/users/:id/roles',authenticate,requirePermission('user.assign_role'),(req:AuthRequest,res:Response,next)=>{
   try { replaceUserRoles(req.user!.userId,req.params.id,req.body?.roleIds); res.json({success:true,message:'Roles replaced'}); }
   catch(error) { next(error); }
+});
+
+// ─── Account access pause (holidays, team breaks) ──────────────────────────
+
+/**
+ * @openapi
+ * /admin/users/{id}/access:
+ *   get:
+ *     tags: [RBAC]
+ *     summary: Pause state of an account (active, paused or scheduled) and whether you may change it
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Pause state }
+ *       403: { description: Requires user.suspend }
+ *   put:
+ *     tags: [RBAC]
+ *     summary: Pause an account from a start (default now) until an optional end; revokes its sessions when it starts now
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [reason]
+ *             properties:
+ *               from: { type: string, format: date-time, description: Start; omitted or past means now }
+ *               until: { type: string, format: date-time, description: End; access returns by itself. Omit to pause until resumed }
+ *               reason: { type: string, maxLength: 300, description: Shown to administrators only }
+ *     responses:
+ *       200: { description: Paused or scheduled }
+ *       400: { description: Invalid dates or missing reason }
+ *       403: { description: Own account, account at or above your level, or missing user.suspend }
+ *   delete:
+ *     tags: [RBAC]
+ *     summary: Lift a pause or cancel a scheduled one
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: Access restored }
+ */
+router.get('/users/:id/access', authenticate, requirePermission('user.suspend'), (req: AuthRequest, res: Response, next) => {
+  try { res.json({ success: true, data: getAccountPause(req.user!.userId, req.params.id) }); }
+  catch (error) { next(error); }
+});
+router.put('/users/:id/access', authenticate, requirePermission('user.suspend'), (req: AuthRequest, res: Response, next) => {
+  try { res.json({ success: true, data: pauseAccount(req.user!.userId, req.params.id, req.body ?? {}) }); }
+  catch (error) { next(error); }
+});
+router.delete('/users/:id/access', authenticate, requirePermission('user.suspend'), (req: AuthRequest, res: Response, next) => {
+  try { res.json({ success: true, data: resumeAccount(req.user!.userId, req.params.id) }); }
+  catch (error) { next(error); }
+});
+
+/**
+ * @openapi
+ * /admin/users/access/pause:
+ *   post:
+ *     tags: [RBAC]
+ *     summary: Pause several accounts with the same dates and reason (all or nothing, at most 200)
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [userIds, reason]
+ *             properties:
+ *               userIds: { type: array, items: { type: string }, maxItems: 200 }
+ *               from: { type: string, format: date-time }
+ *               until: { type: string, format: date-time }
+ *               reason: { type: string, maxLength: 300 }
+ *     responses:
+ *       200: { description: All paused }
+ *       403: { description: At least one account can't be paused by you; nothing changed }
+ */
+router.post('/users/access/pause', authenticate, requirePermission('user.suspend'), (req: AuthRequest, res: Response, next) => {
+  try {
+    const { userIds, ...input } = req.body ?? {};
+    res.json({ success: true, data: pauseAccounts(req.user!.userId, userIds, input) });
+  } catch (error) { next(error); }
 });
 
 // ─── Role CRUD ──────────────────────────────────────────────────────────────

@@ -3,6 +3,7 @@ import { verifyToken } from '../config/jwt.js';
 import { queryOne, hashToken } from '../config/database.js';
 import { AuthRequest, ErrorCodes } from '../types/index.js';
 import { readSessionCookie, CSRF_HEADER } from '../utils/sessionCookie.js';
+import { activePause, pausedMessage, ACCOUNT_PAUSED_CODE } from '../services/accountAccess.js';
 
 export function authenticate(req: AuthRequest, res: Response, next: NextFunction): void {
   try {
@@ -40,6 +41,16 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
         'SELECT password_changed_at, deletion_status, authorization_version FROM users WHERE id = ?',
         [payload.userId],
       );
+
+      // Account access pause (holiday, team break): checked first so the person sees why. Every
+      // request is refused while it is in effect, including sessions opened before it started; 401
+      // makes clients drop the session, and signing in again is refused until the pause ends or is
+      // lifted. Logout still works.
+      const pause = row ? activePause(payload.userId) : null;
+      if (pause && req.originalUrl.split('?')[0] !== '/api/v1/auth/logout') {
+        res.status(401).json({ success: false, error: { code: ACCOUNT_PAUSED_CODE, message: pausedMessage(pause) } });
+        return;
+      }
 
       if (!row || (payload.authorizationVersion ?? 0) !== row.authorization_version) {
         res.status(401).json({ success: false, error: {

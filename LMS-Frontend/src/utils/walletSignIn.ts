@@ -21,5 +21,6 @@ export const SSO_ERROR_MESSAGES: Record<string, string> = {
   link_email_mismatch: 'Use an AmmaWallet account with the same verified email as your LMS account, then start connecting again from your profile.',
   link_expired: 'Your LMS session changed or expired while connecting. Sign in again and restart from your profile.',
   account_unavailable: 'This LMS account is unavailable. Contact your LMS administrator.',
+  account_paused: 'Access to this LMS account is paused for now. Contact your LMS administrator if you need it sooner.',
   cancelled: 'AmmaWallet sign-in was cancelled. You can try again.',
 };

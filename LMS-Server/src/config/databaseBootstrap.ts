@@ -121,6 +121,8 @@ export function validateDatabase(db: SqliteDatabase, afterMigrations = false, fo
       // This release's additive authorization migration is safe on existing databases.
       if (!afterMigrations && table.name === 'users' && column === 'authorization_version') continue;
       if (!afterMigrations && table.name === 'users' && (column === 'ammawallet_issuer' || column === 'wallet_network')) continue;
+      // Account access pause columns are added by ensureAccountPauseColumns.
+      if (!afterMigrations && table.name === 'users' && column.startsWith('access_paused_')) continue;
       // Additive lesson-completion progress columns are added by ensureLessonCompletionsTable migration.
       if (!afterMigrations && table.name === 'lesson_completions' && (column === 'progress_pct' || column === 'last_position_s')) continue;
       // UX-002 TA review columns are added by ensureTaGradeReviewColumns.

@@ -14,6 +14,8 @@ export interface UserDirectoryItem extends RolePresentation {
   courseCodes: string[];
   /** Account above your level: email masked, higher roles shown as one "Higher access" badge. */
   restricted?: boolean;
+  /** Present only while the account is paused or has a pause scheduled. */
+  accessPause?: { status: 'paused' | 'scheduled'; from: string | null; until: string | null };
 }
 
 interface UsersResponse {

@@ -6,6 +6,7 @@ import { compatibleRoleSummary, compatibleRoleSummaries } from '../services/role
 import { getUserPermissions } from '../middleware/rbac.js';
 import { courseAccessScope } from '../services/courseAccessService.js';
 import { canSeeFullDirectory, lecturerLearnerScope, redactAboveViewer } from '../services/directoryVisibilityService.js';
+import { pauseStates } from '../services/accountAccessService.js';
 
 function getUserCourseCodes(userId: string): string[] {
   const rows = query<{ course_code: string }>(
@@ -139,17 +140,24 @@ export async function getUsers(req: AuthRequest, res: Response, next: NextFuncti
     }
 
     const summaries=compatibleRoleSummaries(rows.map(row=>row.id));
-    const users: UserDirectoryItem[] = rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      ...(full ? { email: r.email } : {}),
-      ...summaries.get(r.id)!,
-      courseCodes: codeMap.get(r.id) || [],
-    }));
+    // Account pauses (holidays, team breaks) are shown to admin levels only, without the reason.
+    const pauses = full ? pauseStates(rows.map(row => row.id)) : new Map();
+    const users: UserDirectoryItem[] = rows.map((r) => {
+      const pause = pauses.get(r.id);
+      return {
+        id: r.id,
+        name: r.name,
+        ...(full ? { email: r.email } : {}),
+        ...summaries.get(r.id)!,
+        courseCodes: codeMap.get(r.id) || [],
+        ...(pause ? { accessPause: { status: pause.status as 'paused' | 'scheduled', from: pause.from, until: pause.until } } : {}),
+      };
+    });
 
     res.json({
       success: true,
-      data: { users: redactAboveViewer(viewerId, users) },
+      // An account above your level doesn't show whether it is paused.
+      data: { users: redactAboveViewer(viewerId, users).map(u => (u.restricted ? { ...u, accessPause: undefined } : u)) },
     });
   } catch (error) {
     next(error);
