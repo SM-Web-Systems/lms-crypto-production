@@ -5,6 +5,7 @@ import { JWTPayload } from '../types/index.js';
 import { compatibleRole } from '../services/roleCompatibilityService.js';
 import { getUserRoles } from '../middleware/rbac.js';
 import { db, queryOne, createSession } from './database.js';
+import { assertAccountActive } from '../services/accountStatusService.js';
 
 dotenv.config();
 
@@ -24,6 +25,8 @@ const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
  * authenticate() refuses any token without an active_sessions row (fail closed), so the row is
  * written here, in the same transaction as the signature, and expires with the JWT. Pass the
  * Express request to record the client IP and user agent.
+ *
+ * Throws AppError 403 ACCOUNT_DISABLED for a disabled account (see accountStatusService).
  */
 export function generateToken(
   payload: JWTPayload,
@@ -31,6 +34,8 @@ export function generateToken(
 ): string {
   // jwtid ensures each token is unique even for identical payloads issued in the same second
   return db.transaction(() => {
+    // A disabled account gets no token, whichever sign-in route asked for it.
+    assertAccountActive(payload.userId);
     const current = queryOne<{authorization_version:number}>('SELECT authorization_version FROM users WHERE id = ?', [payload.userId]);
     const token = jwt.sign({...payload,role:compatibleRole(payload.userId),roles:getUserRoles(payload.userId),
       authorizationVersion:current?.authorization_version ?? 0},JWT_SECRET,{

@@ -423,6 +423,11 @@ export interface UserDirectoryItem {
   /** Roster profile membership; does not confer current learning access. */
   studentId?: string | null;
   courseCodes?: string[];
+  /** Admin directory only: 'disabled' while an administrator has switched the account off. */
+  accountStatus?: 'active' | 'disabled';
+  disabledUntil?: string | null;
+  disabledReason?: string | null;
+  disabledAt?: string | null;
 }
 
 // Analytics Types
@@ -634,6 +639,7 @@ export const ErrorCodes = {
   COHORT_ALREADY_PAID: "COHORT_ALREADY_PAID",
   RATE_LIMITED:        "RATE_LIMITED",
   ALREADY_DELETED:     "ALREADY_DELETED",
+  ACCOUNT_DISABLED:    "ACCOUNT_DISABLED",
 } as const;
 
 // Extend Express Request with requestId for request tracing

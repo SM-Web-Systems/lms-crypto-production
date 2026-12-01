@@ -12,6 +12,8 @@ const ACTION_LABELS: Record<string, string> = {
   'rbac.permissions_updated': 'Role permissions changed',
   'rbac.role_deleted': 'Role deleted',
   'rbac.operator_admin_granted': 'Administrator granted from the server console',
+  'rbac.account_disabled': 'Account switched off',
+  'rbac.account_enabled': 'Account switched back on',
 };
 
 function readableDetails(entry: AuditLogEntry): string {

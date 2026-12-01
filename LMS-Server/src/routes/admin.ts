@@ -247,7 +247,7 @@ router.get(
         entries: rows.map((r) => ({
           id: r.id,
           action: r.action,
-          actorName: r.actor_name ?? (r.actor_id === 'trusted-console' ? 'Server console' : 'Unknown user'),
+          actorName: r.actor_name ?? (r.actor_id === 'trusted-console' ? 'Server console' : r.actor_id === 'system:return-date' ? 'LMS (return date reached)' : 'Unknown user'),
           targetName: r.target_name ?? null,
           details: r.details,
           createdAt: r.created_at,

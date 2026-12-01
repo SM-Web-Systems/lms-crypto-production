@@ -12,6 +12,7 @@ import * as StellarSdk from '@stellar/stellar-sdk';
 import { v4 as uuidv4 } from 'uuid';
 import { db, queryOne, execute } from '../config/database.js';
 import logger from '../utils/logger.js';
+import { activeDisable, isAccountDisabled } from './accountStatusService.js';
 
 const VALID_NETWORKS = ['public', 'testnet'] as const;
 type StellarNetwork = (typeof VALID_NETWORKS)[number];
@@ -130,6 +131,12 @@ export async function mintCredentialForQuiz(params: {
   walletAddress: string;
 }): Promise<void> {
   const { userId, quizId, walletAddress } = params;
+
+  // Nothing is minted to a disabled account (see accountStatusService).
+  if (isAccountDisabled(userId)) {
+    logger.warn({ module: 'mint', userId, quizId }, 'Account is disabled — mint skipped');
+    return;
+  }
 
   // Guard: network, secret, and contract ID must all be configured
   let nftConfig: ReturnType<typeof getNftNetworkConfig>;
@@ -307,6 +314,10 @@ export async function mintCredential(params: {
   applicationId: string;
 }): Promise<{ txHash: string; sorobanTokenId: number | null }> {
   const { userId, courseId, walletAddress, applicationId } = params;
+
+  // Nothing is minted to a disabled account. Checked before any network call or fee.
+  const disable = activeDisable(userId);
+  if (disable) throw new Error(`This learner's account is switched off, so no certificate can be minted to it. Re-enable the account first.`);
 
   const nftConfig = getNftNetworkConfig();
   if (nftConfig.network !== 'testnet' && queryOne<{wallet_network: string | null}>(

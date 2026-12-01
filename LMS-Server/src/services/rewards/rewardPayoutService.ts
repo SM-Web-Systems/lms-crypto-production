@@ -4,6 +4,7 @@ import { db } from '../../config/database.js';
 import { RewardError } from './rewardErrors.js';
 import { treasuryBudgetStroops } from './treasuryPilot.js';
 import logger from '../../utils/logger.js';
+import { activeDisable, disabledMessage } from '../accountStatusService.js';
 
 /**
  * Pays a verified reward claim from the reward pool to the wallet the learner proved they control.
@@ -219,6 +220,9 @@ export async function payRewardClaim(userId: string, claimId: string, now = Date
     if (previous.status !== 'failed') return result(previous);
   }
 
+  // Nothing new goes out to a disabled account. A payment already on the network is still resolved above.
+  const disable = activeDisable(userId);
+  if (disable) throw new RewardError('ACCOUNT_DISABLED', disabledMessage(disable), 403);
   return withPoolLock(cfg.signer.publicKey(), () => sendPayout(cfg, claim, previous, now));
 }
 

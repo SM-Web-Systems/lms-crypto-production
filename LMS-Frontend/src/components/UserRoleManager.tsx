@@ -10,18 +10,26 @@
  *
  * All mutations are authoritative on the backend; the frontend shows every
  * assignable role and displays backend 403 rejections verbatim.
+ *
+ * Account access: admins with user.suspend can tick one or many accounts and disable them (staff on
+ * holiday, a team on a break, test accounts) or enable them again. Disabled accounts show a
+ * "Disabled" badge; roles are never changed by this.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Card, CardContent, CardTitle } from './Card';
 import { Button } from './Button';
-import { Users, Shield, Search, AlertCircle, Loader2, Info, X } from 'lucide-react';
+import { Users, Shield, Search, AlertCircle, Loader2, Info, X, Ban } from 'lucide-react';
 import { usersService, type UserDirectoryItem } from '../services/usersService';
 import { rbacService, type RbacRole, type UserRole, type RoleManagementOptions } from '../services/rbacService';
 import { RoleBadges } from './RoleBadges';
 import { roleLabels } from '../utils/rolePresentation';
 import { RoleRequestQueue } from './RoleRequestQueue';
 import { getErrorMessage } from '../utils/apiError';
+import { AccountAccessForm, describeAccountChange, type AccountAccessTarget } from './AccountAccessForm';
+
+const isDisabled = (u: UserDirectoryItem) => u.accountStatus === 'disabled';
+const dateLabel = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type LoadState = 'idle' | 'loading' | 'error' | 'data';
@@ -39,6 +47,17 @@ export function UserRoleManager() {
   const [listError, setListError] = useState('');
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'disabled'>('');
+
+  // ── Account access (disable / enable) ──────────────────────────────────
+  const [canManageAccess, setCanManageAccess] = useState(false);
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const [accessForm, setAccessForm] = useState<{ mode: 'disable' | 'enable'; targets: AccountAccessTarget[] } | null>(null);
+  const [accessMessage, setAccessMessage] = useState('');
+  const accessFormRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (accessForm) accessFormRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  }, [accessForm]);
 
   // ── Selected user state ────────────────────────────────────────────────
   const [selectedUser, setSelectedUser] = useState<UserDirectoryItem | null>(null);
@@ -65,8 +84,11 @@ export function UserRoleManager() {
     setListState('loading');
     setListError('');
     try {
-      const usersData = await usersService.getUsers();
-      setUsers(usersData);
+      const directory = await usersService.getDirectory();
+      setUsers(directory.users);
+      setCanManageAccess(directory.canManageAccess);
+      setChecked(current => new Set([...current].filter(id => directory.users.some(u => u.id === id))));
+      setSelectedUser(current => current ? directory.users.find(u => u.id === current.id) ?? current : current);
       setListState('data');
     } catch (err) {
       setListError(getErrorMessage(err));
@@ -179,13 +201,34 @@ export function UserRoleManager() {
     return users.filter((u) => {
       const labels = roleLabels(u);
       if (roleFilter && !labels.includes(roleFilter)) return false;
+      if (statusFilter === 'disabled' && !isDisabled(u)) return false;
+      if (statusFilter === 'active' && isDisabled(u)) return false;
       if (!q) return true;
       return u.name.toLowerCase().includes(q)
         || (u.email ?? '').toLowerCase().includes(q)
         || labels.some(label => label.toLowerCase().includes(q))
         || (u.rbacRoles ?? []).some(name => name.toLowerCase().includes(q));
     });
-  }, [users, search, roleFilter]);
+  }, [users, search, roleFilter, statusFilter]);
+
+  const disabledCount = useMemo(() => users.filter(isDisabled).length, [users]);
+  const selectable = useCallback((u: UserDirectoryItem) => canManageAccess && !u.restricted, [canManageAccess]);
+  const shownSelectable = useMemo(() => filteredUsers.filter(selectable), [filteredUsers, selectable]);
+  const allShownChecked = shownSelectable.length > 0 && shownSelectable.every(u => checked.has(u.id));
+  const toggleChecked = (id: string) => setChecked(current => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const toggleAllShown = () => setChecked(current => {
+    const next = new Set(current);
+    if (allShownChecked) shownSelectable.forEach(u => next.delete(u.id)); else shownSelectable.forEach(u => next.add(u.id));
+    return next;
+  });
+  const openAccessForm = (mode: 'disable' | 'enable', ids: string[]) => {
+    const targets = users.filter(u => ids.includes(u.id)).map(u => ({ id: u.id, name: u.name }));
+    if (targets.length) { setAccessMessage(''); setAccessForm({ mode, targets }); }
+  };
 
   const assignedRoleIds = useMemo(() => new Set(userRoles.map((r) => r.role_id)), [userRoles]);
 
@@ -241,7 +284,49 @@ export function UserRoleManager() {
                     <option key={label} value={label}>{label} ({count})</option>
                   ))}
                 </select>
+                {users.some(u => u.accountStatus) && (
+                  <select
+                    aria-label="Filter users by account status"
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value as '' | 'active' | 'disabled')}
+                    className="border border-neutral-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent-teal sm:w-44"
+                  >
+                    <option value="">Any status</option>
+                    <option value="active">Active ({users.length - disabledCount})</option>
+                    <option value="disabled">Disabled ({disabledCount})</option>
+                  </select>
+                )}
               </div>
+
+              {/* Bulk account access */}
+              {canManageAccess && checked.size > 0 && !accessForm && (
+                <div className="mb-3 flex flex-wrap items-center gap-2 rounded border border-neutral-200 bg-neutral-50 p-2" data-testid="account-bulk-bar">
+                  <span className="text-sm text-neutral-700">{checked.size} selected</span>
+                  <Button size="sm" variant="danger" onClick={() => openAccessForm('disable', [...checked])}>Disable</Button>
+                  <Button size="sm" variant="outline" onClick={() => openAccessForm('enable', [...checked])}>Enable</Button>
+                  <Button size="sm" variant="outline" onClick={() => setChecked(new Set())}>Clear</Button>
+                </div>
+              )}
+              {accessForm && (
+                <div className="mb-3 scroll-mt-4" ref={accessFormRef}>
+                  <AccountAccessForm
+                    mode={accessForm.mode}
+                    targets={accessForm.targets}
+                    onCancel={() => setAccessForm(null)}
+                    onDone={(summary) => {
+                      setAccessMessage(describeAccountChange(accessForm.mode, summary));
+                      setAccessForm(null);
+                      setChecked(new Set());
+                      loadData();
+                    }}
+                  />
+                </div>
+              )}
+              {accessMessage && (
+                <p className="mb-3 text-sm text-green-800 bg-green-50 border border-green-200 rounded p-2" role="status" data-testid="account-access-result">
+                  {accessMessage}
+                </p>
+              )}
               {listState === 'data' && (search.trim() || roleFilter) && (
                 <p className="mb-2 text-xs text-neutral-500" role="status" data-testid="users-match-count">
                   {filteredUsers.length} of {users.length} users shown.
@@ -279,6 +364,17 @@ export function UserRoleManager() {
                       <table className="block w-full text-sm sm:table">
                         <thead className="sr-only sm:not-sr-only">
                           <tr className="border-b text-left text-neutral-500">
+                            {canManageAccess && (
+                              <th className="pb-2 pr-2 font-medium w-8">
+                                <input
+                                  type="checkbox"
+                                  aria-label="Select all shown users"
+                                  checked={allShownChecked}
+                                  onChange={toggleAllShown}
+                                  disabled={shownSelectable.length === 0}
+                                />
+                              </th>
+                            )}
                             <th className="pb-2 font-medium">Name</th>
                             <th className="pb-2 font-medium">Email</th>
                             <th className="pb-2 font-medium">RBAC roles</th>
@@ -294,7 +390,31 @@ export function UserRoleManager() {
                                 selectedUser?.id === u.id ? 'bg-accent-teal/5' : '',
                               ].join(' ')}
                             >
-                              <td className="block font-medium [overflow-wrap:anywhere] sm:table-cell sm:py-2 sm:pr-3">{u.name}</td>
+                              {canManageAccess && (
+                                <td className="block sm:table-cell sm:py-2 sm:pr-2">
+                                  {selectable(u) && (
+                                    <input
+                                      type="checkbox"
+                                      aria-label={`Select ${u.name}`}
+                                      checked={checked.has(u.id)}
+                                      onChange={() => toggleChecked(u.id)}
+                                    />
+                                  )}
+                                </td>
+                              )}
+                              <td className="block font-medium [overflow-wrap:anywhere] sm:table-cell sm:py-2 sm:pr-3">
+                                {u.name}
+                                {isDisabled(u) && (
+                                  <span
+                                    className="ml-2 inline-flex items-center gap-1 rounded bg-red-100 px-1.5 py-0.5 text-xs font-medium text-red-700"
+                                    title={u.disabledReason ?? undefined}
+                                    data-testid={`disabled-badge-${u.id}`}
+                                  >
+                                    <Ban className="h-3 w-3" aria-hidden="true" />
+                                    Disabled{u.disabledUntil ? ` until ${dateLabel(u.disabledUntil)}` : ''}
+                                  </span>
+                                )}
+                              </td>
                               <td className="block text-neutral-500 [overflow-wrap:anywhere] sm:table-cell sm:py-2 sm:pr-3">{u.email}</td>
                               <td className="block sm:table-cell sm:py-2 sm:pr-3">
                                 <RoleBadges subject={u} />
@@ -417,6 +537,32 @@ export function UserRoleManager() {
                       <p>
                         {roleOptions?.reason ?? 'Only role changes available to you are shown. Access is checked again when you save.'}
                       </p>
+                    </div>
+                  )}
+
+                  {/* Account access */}
+                  {canManageAccess && !selectedUser.restricted && selectedUser.accountStatus && (
+                    <div className="border-t pt-3" data-testid="account-access-section">
+                      <h4 className="text-sm font-medium text-neutral-700 mb-1">Account access</h4>
+                      {isDisabled(selectedUser) ? (
+                        <>
+                          <p className="text-sm text-red-700">
+                            Disabled{selectedUser.disabledAt ? ` on ${dateLabel(selectedUser.disabledAt)}` : ''}
+                            {selectedUser.disabledUntil ? `, back on ${dateLabel(selectedUser.disabledUntil)}` : ''}.
+                          </p>
+                          {selectedUser.disabledReason && <p className="text-xs text-neutral-600 [overflow-wrap:anywhere]">Reason: {selectedUser.disabledReason}</p>}
+                          <Button size="sm" variant="outline" className="mt-2" onClick={() => openAccessForm('enable', [selectedUser.id])}>
+                            Enable account
+                          </Button>
+                        </>
+                      ) : (
+                        <>
+                          <p className="text-xs text-neutral-600">Active. Disable it while they are away; roles are kept.</p>
+                          <Button size="sm" variant="danger" className="mt-2" onClick={() => openAccessForm('disable', [selectedUser.id])}>
+                            Disable account
+                          </Button>
+                        </>
+                      )}
                     </div>
                   )}
 

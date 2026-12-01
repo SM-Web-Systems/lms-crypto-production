@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getMyCourses, getUser, getUsers, patchUser, patchUserRole } from '../controllers/usersController.js';
 import { authenticate } from '../middleware/auth.js';
 import { requirePermission } from '../middleware/rbac.js';
+import { disableUsers, enableUsers } from '../controllers/accountStatusController.js';
 
 const router = Router();
 
@@ -99,5 +100,56 @@ router.patch('/:id/role', requirePermission('user.manage'), patchUserRole);
  *       403: { description: Requires user.manage permission }
  */
 router.patch('/:id', requirePermission('user.manage'), patchUser);
+
+/**
+ * @openapi
+ * /users/disable:
+ *   post:
+ *     tags: [Users]
+ *     summary: Switch one or many accounts off (reversible; roles are kept)
+ *     description: >
+ *       Revokes every session of each account at once and refuses sign-in, every request, reward
+ *       claims, payouts and certificate mints until the account is re-enabled or the optional
+ *       return date passes. Only accounts below your own level; never your own. Audited as
+ *       rbac.account_disabled. Each account gets its own outcome.
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [userIds, reason]
+ *             properties:
+ *               userIds: { type: array, items: { type: string }, maxItems: 200 }
+ *               reason: { type: string, maxLength: 500 }
+ *               until: { type: string, description: 'Optional ISO 8601 return date, future, at most a year ahead' }
+ *     responses:
+ *       200: { description: Outcome per account (disabled, updated, refused, not_found) }
+ *       403: { description: Requires user.suspend permission }
+ */
+router.post('/disable', requirePermission('user.suspend'), disableUsers);
+/**
+ * @openapi
+ * /users/enable:
+ *   post:
+ *     tags: [Users]
+ *     summary: Switch one or many accounts back on, with the same roles as before
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [userIds]
+ *             properties:
+ *               userIds: { type: array, items: { type: string }, maxItems: 200 }
+ *               reason: { type: string, maxLength: 500 }
+ *     responses:
+ *       200: { description: Outcome per account (enabled, already_active, refused, not_found) }
+ *       403: { description: Requires user.suspend permission }
+ */
+router.post('/enable', requirePermission('user.suspend'), enableUsers);
 
 export default router;

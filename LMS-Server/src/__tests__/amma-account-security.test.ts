@@ -251,3 +251,18 @@ describe('Amma identity and explicit linking policy', () => {
     expect((await request(app).get('/api/v1/auth/me').auth(token, {type: 'bearer'})).status).toBe(200);
   });
 });
+
+describe('disabled accounts and AmmaWallet sign-in', () => {
+  it('sends a disabled account back to the login page with account_disabled, web and app, and issues nothing', async () => {
+    await localUser(identity.userId);
+    execute("UPDATE active_sessions SET revoked_at = datetime('now') WHERE user_id = 'owner'");
+    execute("UPDATE users SET account_status = 'disabled', disabled_reason = 'On leave' WHERE id = 'owner'");
+    const before = sessions();
+    expectError(await callback(), 'account_disabled');
+    expectError(await callback(undefined, true), 'account_disabled', true);
+    expect(sessions()).toBe(before);
+    execute("UPDATE users SET account_status = 'active', disabled_reason = NULL WHERE id = 'owner'");
+    const ok = await callback();
+    expect(ok.headers.location).toContain('/sso-callback#token=');
+  });
+});

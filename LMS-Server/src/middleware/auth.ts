@@ -3,6 +3,7 @@ import { verifyToken } from '../config/jwt.js';
 import { queryOne, hashToken } from '../config/database.js';
 import { AuthRequest, ErrorCodes } from '../types/index.js';
 import { readSessionCookie, CSRF_HEADER } from '../utils/sessionCookie.js';
+import { activeDisable, disabledMessage } from '../services/accountStatusService.js';
 
 export function authenticate(req: AuthRequest, res: Response, next: NextFunction): void {
   try {
@@ -45,6 +46,14 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
         res.status(401).json({ success: false, error: {
           code: ErrorCodes.UNAUTHORIZED, message: 'Authorization changed. Please log in again.',
         } });
+        return;
+      }
+
+      // Disabled accounts: disabling revokes every session, so this only catches a token that
+      // somehow survived. Checked on every request, before anything else is allowed.
+      const disable = activeDisable(payload.userId);
+      if (disable) {
+        res.status(403).json({ success: false, error: { code: ErrorCodes.ACCOUNT_DISABLED, message: disabledMessage(disable) } });
         return;
       }
 

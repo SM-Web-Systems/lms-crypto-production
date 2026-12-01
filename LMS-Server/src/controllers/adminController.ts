@@ -11,6 +11,7 @@ import { reconcileCredential } from '../services/reconciliationService.js';
 import { getNftProvider } from '../services/nftProvider.js';
 import { auditLog } from '../services/auditService.js';
 import logger from '../utils/logger.js';
+import { isAccountDisabled } from '../services/accountStatusService.js';
 
 /** LMS-MINT-005: expire stale pending mints (>30 min) to 'failed'. */
 function expireStalePendingMints(): void {
@@ -442,6 +443,10 @@ export async function remintCredential(
         429,
         'REMINT_COOLDOWN',
       );
+    }
+
+    if (isAccountDisabled(existing.user_id)) {
+      throw new AppError("This learner's account is switched off, so no certificate can be minted to it. Re-enable the account on the Users page first.", 409, ErrorCodes.ACCOUNT_DISABLED);
     }
 
     const targetWallet = walletOverride || existing.wallet_address;

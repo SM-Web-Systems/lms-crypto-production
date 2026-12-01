@@ -32,6 +32,7 @@ import { createRbacAccount, type InitialRoleId } from '../services/rbacAccountSe
 import { resolveAmmaAccount, SsoPolicyError } from "../services/ammaAccountService.js";
 import { createNotification } from "../services/notificationService.js";
 import { createMobileHandoff, consumeMobileHandoff, isMobileSsoContext, mobileBuildObservation, mobileBuildStatus, MOBILE_SSO_CALLBACK, type MobileSsoContext } from '../services/mobileSsoService.js';
+import { isAccountDisabled } from '../services/accountStatusService.js';
 
 
 /** Record a login event in the login_history table. Best-effort — never throws. */
@@ -745,6 +746,8 @@ export async function ammaCallback(
     }
     const {user, studentId} = resolved;
     const {id: userId, email} = user;
+    // A disabled account is sent back with a reason the login page can show, instead of a raw error.
+    if (isAccountDisabled(userId)) return safeRedirectError('account_disabled');
     const role = compatibleRole(userId);
 
     // Native clients receive only a short-lived proof-bound code. The access
