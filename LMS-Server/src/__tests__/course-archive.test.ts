@@ -227,6 +227,83 @@ describe('an archived course takes no new learners', () => {
   });
 });
 
+describe('suspended: hidden from the learners who have it too', () => {
+  it('drops out of their list and cannot be opened, offline copies stop, and the dashboard note names the newer course', async () => {
+    const admin = user('role_admin'); const learner = user('role_student');
+    const c = course('Suspended'); const next = course('New');
+    give(learner.id, c.code); give(learner.id, next.code);
+    db.prepare(`INSERT INTO offline_learning_leases (id, user_id, course_id, course_code, session_hash, content_version, issued_at, expires_at)
+      VALUES (?, ?, ?, ?, 'h', 'v1', 1, 2)`).run(uuidv4(), learner.id, c.id, c.code);
+
+    const res = await archive(admin.auth, c.id, { mode: 'suspended', reason: 'Content under review', replacedByCourseId: next.id });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ archived: true, mode: 'suspended', grantedCount: 0 });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM offline_learning_leases WHERE course_id = ?').get(c.id)).toEqual({ n: 0 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'course.suspended' AND target_id = ?").get(c.id)).toEqual({ n: 1 });
+
+    const mine = await request(app).get('/api/v1/courses?access=enrolled').set(learner.auth);
+    expect(mine.body.data.courses.some((x: { id: string }) => x.id === c.id)).toBe(false);
+    expect(mine.body.data.suspendedCourses).toEqual([{ id: c.id, title: c.title, replacedBy: { id: next.id, title: next.title } }]);
+    expect((await request(app).get(`/api/v1/courses/${c.id}`).set(learner.auth)).status).toBe(403);
+
+    // Staff still see it, flagged as suspended; the learner keeps the course code so a restore gives it back.
+    const staff = await request(app).get('/api/v1/courses?access=manage').set(admin.auth);
+    expect(staff.body.data.courses.find((x: { id: string }) => x.id === c.id)).toMatchObject({ archived: true, suspended: true });
+    expect(has(learner.id, c.code)).toBe(true);
+    await restore(admin.auth, c.id);
+    expect((await request(app).get(`/api/v1/courses/${c.id}`).set(learner.auth)).status).toBe(200);
+    expect((await request(app).get('/api/v1/courses?access=enrolled').set(learner.auth)).body.data.suspendedCourses).toEqual([]);
+  });
+
+  it('certificates still verify while the course is suspended', async () => {
+    const admin = user('role_admin'); const learner = user('role_student');
+    const c = course('Certified');
+    const credId = uuidv4();
+    db.prepare(`INSERT INTO nft_credentials (id, user_id, course_id, wallet_address, tx_hash, soroban_token_id, mint_status, contract_id, network)
+      VALUES (?, ?, ?, ?, 'tx-suspend', 98, 'minted', 'CCONTRACT', 'public')`).run(credId, learner.id, c.id, WALLET);
+    await archive(admin.auth, c.id, { mode: 'suspended' });
+    expect((await request(app).get(`/api/v1/credentials/verify/${credId}`).expect(200)).body.data.credential.courseTitle).toBe(c.title);
+  });
+
+  it('an archived course can be switched to suspended and back to archived', async () => {
+    const admin = user('role_admin'); const c = course();
+    await archive(admin.auth, c.id);
+    expect((await archive(admin.auth, c.id, { mode: 'suspended' })).body.data.mode).toBe('suspended');
+    expect((await archive(admin.auth, c.id, { mode: 'archived' })).body.data.mode).toBe('archived');
+    expect((await archive(admin.auth, c.id, { mode: 'hidden' })).status).toBe(400);
+  });
+});
+
+describe('moving enrolled learners to the newer course in one step', () => {
+  it('gives everyone who has the old course the new one, once, and tells them', async () => {
+    const admin = user('role_admin');
+    const a = user('role_student'); const b = user('role_student'); const already = user('role_student'); const outsider = user('role_student');
+    const old = course('Old'); const next = course('New');
+    for (const u of [a, b, already]) give(u.id, old.code);
+    give(already.id, next.code);
+
+    const res = await archive(admin.auth, old.id, { replacedByCourseId: next.id, grantReplacement: true, mode: 'suspended' });
+    expect(res.status).toBe(200);
+    expect(res.body.data.grantedCount).toBe(2);
+    expect([a, b, already].every((u) => has(u.id, next.code))).toBe(true);
+    expect(has(outsider.id, next.code)).toBe(false);
+    // Old access is kept (hidden while suspended), so restoring the old course gives it back.
+    expect(has(a.id, old.code)).toBe(true);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND title = 'New course version'").get(a.id)).toEqual({ n: 1 });
+    expect(JSON.parse((db.prepare("SELECT details FROM audit_log WHERE action = 'course.suspended' AND target_id = ?").get(old.id) as { details: string }).details))
+      .toMatchObject({ grantedCount: 2, replacedByCourseId: next.id });
+
+    const mine = await request(app).get('/api/v1/courses?access=enrolled').set(a.auth);
+    expect(mine.body.data.courses.some((x: { id: string }) => x.id === next.id)).toBe(true);
+  });
+
+  it('needs a newer course, and must be true or false', async () => {
+    const admin = user('role_admin'); const c = course();
+    expect((await archive(admin.auth, c.id, { grantReplacement: true })).status).toBe(400);
+    expect((await archive(admin.auth, c.id, { grantReplacement: 'yes', replacedByCourseId: course('New').id })).status).toBe(400);
+  });
+});
+
 describe('deleting a course with records is refused', () => {
   it('certificates, payments or cohorts block delete; a course with none still deletes and leaves no dangling newer-course link', async () => {
     const admin = user('role_admin'); const learner = user('role_student');
@@ -247,7 +324,7 @@ describe('deleting a course with records is refused', () => {
 
 describe('ensureCourseArchiveColumns', () => {
   const schema = readFileSync(path.resolve('database/schema.sql'), 'utf8');
-  const block = /,\r?\n\s*-- Course archive [^\n]*\n\s*archived_at [^\n]*\n\s*archived_by [^\n]*\n\s*archive_reason [^\n]*\n\s*replaced_by_course_id [^\n]*\n/;
+  const block = /,\r?\n\s*-- Course archive [^\n]*\n\s*archived_at [^\n]*\n\s*archived_by [^\n]*\n\s*archive_reason [^\n]*\n\s*replaced_by_course_id [^\n]*\n\s*archive_mode [^\n]*\n/;
   const preUpgrade = schema.replace(block, '\n');
 
   it('adds the columns to an existing database, keeps every course open, and is idempotent', () => {
@@ -258,8 +335,9 @@ describe('ensureCourseArchiveColumns', () => {
     old.exec("INSERT INTO courses (id, title, course_code, sections) VALUES ('c1', 'Kept', 'KEPT-1', '[]')");
     ensureCourseArchiveColumns(old);
     ensureCourseArchiveColumns(old);
-    expect(old.prepare('SELECT id, title, archived_at, archived_by, archive_reason, replaced_by_course_id FROM courses').all())
-      .toEqual([{ id: 'c1', title: 'Kept', archived_at: null, archived_by: null, archive_reason: null, replaced_by_course_id: null }]);
+    expect(old.prepare('SELECT id, title, archived_at, archived_by, archive_reason, replaced_by_course_id, archive_mode FROM courses').all())
+      .toEqual([{ id: 'c1', title: 'Kept', archived_at: null, archived_by: null, archive_reason: null, replaced_by_course_id: null, archive_mode: null }]);
+    expect(() => old.exec("UPDATE courses SET archive_mode = 'gone'")).toThrow(/CHECK/);
     old.close();
   });
 

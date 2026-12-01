@@ -124,7 +124,7 @@ export function validateDatabase(db: SqliteDatabase, afterMigrations = false, fo
       // Account disable columns are added by ensureAccountStatusColumns.
       if (!afterMigrations && table.name === 'users' && ['account_status', 'disabled_at', 'disabled_by', 'disabled_reason', 'disabled_until', 'disabled_from'].includes(column)) continue;
       // Course archive columns are added by ensureCourseArchiveColumns.
-      if (!afterMigrations && table.name === 'courses' && ['archived_at', 'archived_by', 'archive_reason', 'replaced_by_course_id'].includes(column)) continue;
+      if (!afterMigrations && table.name === 'courses' && ['archived_at', 'archived_by', 'archive_reason', 'replaced_by_course_id', 'archive_mode'].includes(column)) continue;
       // Additive lesson-completion progress columns are added by ensureLessonCompletionsTable migration.
       if (!afterMigrations && table.name === 'lesson_completions' && (column === 'progress_pct' || column === 'last_position_s')) continue;
       // UX-002 TA review columns are added by ensureTaGradeReviewColumns.

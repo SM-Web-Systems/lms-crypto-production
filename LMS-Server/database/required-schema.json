@@ -196,7 +196,8 @@
       "archived_at",
       "archived_by",
       "archive_reason",
-      "replaced_by_course_id"
+      "replaced_by_course_id",
+      "archive_mode"
     ],
     "data_exports": [
       "id",

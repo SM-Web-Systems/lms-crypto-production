@@ -321,6 +321,8 @@ const AdminCourse: React.FC = () => {
   const [courseView, setCourseView] = useState<'active' | 'archived'>('active');
   const archiveReasonRef = useRef<HTMLTextAreaElement>(null);
   const archiveReplacementRef = useRef<HTMLSelectElement>(null);
+  const archiveSuspendRef = useRef<HTMLInputElement>(null);
+  const archiveGrantRef = useRef<HTMLInputElement>(null);
 
   // Fetch quizzes for current course (quiz picker)
   useEffect(() => {
@@ -935,15 +937,26 @@ const AdminCourse: React.FC = () => {
 
   const handleArchive = async (course: Course) => {
     const openCourses = courses.filter((c) => !c.archived && c.id !== course.id);
+    let archiveResult = { suspended: false, grantedCount: 0 };
     const done = await ask({
       title: 'Archive this course?',
       description: (
         <div className="space-y-3">
           <p>
-            <strong>{course.title}</strong> will stop taking new learners and will be hidden from course lists for new
-            enrolments. Learners who already have it keep it, and certificates, payments and rewards stay exactly as they are.
-            You can restore it at any time.
+            <strong>{course.title}</strong> will stop taking new learners. Certificates, payments and rewards stay exactly as
+            they are, and you can restore it at any time.
           </p>
+          <fieldset className="space-y-1">
+            <legend className="block text-sm font-medium text-neutral-700 mb-1">What learners who have it see</legend>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="radio" name="archive-mode" value="archived" defaultChecked={!course.suspended} className="mt-1" />
+              <span><strong>Archive</strong>: they keep the course and can finish it.</span>
+            </label>
+            <label className="flex items-start gap-2 text-sm">
+              <input ref={archiveSuspendRef} type="radio" name="archive-mode" value="suspended" defaultChecked={!!course.suspended} className="mt-1" />
+              <span><strong>Suspend</strong>: it is hidden from them too, and their dashboard points to the newer version.</span>
+            </label>
+          </fieldset>
           <label className="block">
             <span className="block text-sm font-medium text-neutral-700 mb-1">Reason (optional)</span>
             <textarea ref={archiveReasonRef} maxLength={500} rows={2} defaultValue={course.archiveReason ?? ''}
@@ -957,20 +970,29 @@ const AdminCourse: React.FC = () => {
               {openCourses.map((c) => <option key={c.id} value={c.id}>{c.title}{c.courseCode ? ` (${c.courseCode})` : ''}</option>)}
             </select>
           </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input ref={archiveGrantRef} type="checkbox" className="mt-1 rounded border-neutral-300" />
+            <span>Give everyone enrolled in this course access to the newer version now (needs a newer version above).</span>
+          </label>
         </div>
       ),
       confirmLabel: course.archived ? 'Save archive details' : 'Archive course',
       variant: 'primary',
       action: async () => {
-        await courseService.archiveCourse(course.id, {
+        const suspended = !!archiveSuspendRef.current?.checked;
+        const { grantedCount } = await courseService.archiveCourse(course.id, {
           reason: archiveReasonRef.current?.value,
           replacedByCourseId: archiveReplacementRef.current?.value,
+          mode: suspended ? 'suspended' : 'archived',
+          grantReplacement: !!archiveGrantRef.current?.checked,
         });
+        archiveResult = { suspended, grantedCount };
       },
     });
     if (!done) return;
     loadCourses({ silent: true });
-    showSuccess(course.archived ? 'Archive details saved.' : `${course.title} archived.`);
+    const moved = archiveResult.grantedCount ? ` ${archiveResult.grantedCount} learner${archiveResult.grantedCount === 1 ? '' : 's'} now have the newer version.` : '';
+    showSuccess((course.archived ? 'Archive details saved.' : `${course.title} ${archiveResult.suspended ? 'suspended' : 'archived'}.`) + moved);
   };
 
   const handleRestore = async (course: Course) => {

@@ -213,7 +213,7 @@ router.delete('/:id/lecturers/:lecturerUserId', requirePermission('user.manage')
  *       The course stops showing in course pickers and takes no new learners. Learners who already
  *       have it keep it; certificates, payments, rewards and public certificate pages keep the course
  *       and its name. Calling it again on an archived course updates the reason and newer course.
- *       Audited as course.archived / course.archive_updated.
+ *       Audited as course.archived / course.suspended / course.archive_updated.
  *     security: [{ bearerAuth: [] }]
  *     parameters:
  *       - in: path
@@ -228,6 +228,8 @@ router.delete('/:id/lecturers/:lecturerUserId', requirePermission('user.manage')
  *             properties:
  *               reason: { type: string, maxLength: 500 }
  *               replacedByCourseId: { type: string, description: The newer version of this course }
+ *               mode: { type: string, enum: [archived, suspended], description: "suspended also hides the course from the learners who have it" }
+ *               grantReplacement: { type: boolean, description: Give everyone who has this course the newer course too }
  *     responses:
  *       200: { description: Archive details }
  *       403: { description: Requires course.delete within the administrator's course scope }

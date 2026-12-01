@@ -17,7 +17,7 @@ import { parseGitHubUrl, isAllowedOrg, fetchGitHubZip } from '../services/github
 
 import { canAccessCourse, courseAccessScope } from '../services/courseAccessService.js';
 import { getTiersEnabled } from '../services/badgeService.js';
-import { assertCourseOpenForEnrolment, courseRecordCounts } from '../services/courseArchiveService.js';
+import { assertCourseOpenForEnrolment, courseRecordCounts, suspendedCoursesForLearner } from '../services/courseArchiveService.js';
 
 interface CourseRow {
   id: string;
@@ -29,6 +29,7 @@ interface CourseRow {
   approval_status?: string | null;
   approval_note?: string | null;
   archived_at?: string | null;
+  archive_mode?: string | null;
   archive_reason?: string | null;
   archived_by_name?: string | null;
   replaced_by_id?: string | null;
@@ -37,7 +38,7 @@ interface CourseRow {
 
 /** Archive columns for a course row aliased `c`; staff lists also get the reason and who archived it. */
 function archiveSelect(staff: boolean): string {
-  return ', c.archived_at, r.id AS replaced_by_id, r.title AS replaced_by_title'
+  return ', c.archived_at, c.archive_mode, r.id AS replaced_by_id, r.title AS replaced_by_title'
     + (staff ? ', c.archive_reason, (SELECT u.name FROM users u WHERE u.id = c.archived_by) AS archived_by_name' : '');
 }
 const ARCHIVE_JOIN = ' LEFT JOIN courses r ON r.id = c.replaced_by_course_id';
@@ -101,6 +102,7 @@ function rowToCourse(row: CourseRow): Course {
     // The administrator's note when a course was sent back, so the lecturer can see why (N1).
     ...(row.approval_status === 'rejected' && row.approval_note ? { approvalNote: row.approval_note } : {}),
     ...(row.archived_at ? { archived: true, archivedAt: row.archived_at } : {}),
+    ...(row.archived_at && row.archive_mode === 'suspended' ? { suspended: true } : {}),
     ...(row.archived_at && row.archive_reason ? { archiveReason: row.archive_reason } : {}),
     ...(row.archived_at && row.archived_by_name ? { archivedByName: row.archived_by_name } : {}),
     ...(row.archived_at && row.replaced_by_id ? { replacedBy: { id: row.replaced_by_id, title: row.replaced_by_title ?? '' } } : {}),
@@ -130,9 +132,11 @@ export async function getCourses(req: AuthRequest, res: Response, next: NextFunc
       scope.params,
     );
     const courses = rows.map(rowToCourse);
+    // A learner's suspended courses are hidden from the list; the dashboard names them and their newer version.
+    const suspendedCourses = access === 'enrolled' ? suspendedCoursesForLearner(userId) : undefined;
     res.json({
       success: true,
-      data: { courses },
+      data: { courses, ...(suspendedCourses ? { suspendedCourses } : {}) },
       // Duplicate for frontend compatibility: some clients read response.data.courses (e.g. axios)
       courses,
     });

@@ -374,6 +374,8 @@ export interface Course {
   approvalNote?: string;
   /** True when the course is archived (suspended or replaced): no new learners, existing ones keep it. */
   archived?: boolean;
+  /** Archived in suspended mode: also hidden from the learners who have it. */
+  suspended?: boolean;
   /** When it was archived (UTC). */
   archivedAt?: string;
   /** Why it was archived (only on the manage list). */
