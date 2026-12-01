@@ -27,6 +27,7 @@ import {
   Download,
 } from 'lucide-react';
 import { shouldOpenVideoInModal } from '../utils/mediaUrl';
+import { ArchivedCourseBanner } from '../components/CourseArchive';
 
 const STORAGE_PREFIX = 'lms:studentCourseView:';
 
@@ -758,6 +759,7 @@ const StudentCourse: React.FC = () => {
             </button>
           </div>
 
+          <ArchivedCourseBanner course={selectedCourse} />
           <div className="rounded-xl border border-neutral-200/90 bg-white shadow-card overflow-hidden flex flex-col min-h-[min(70vh,calc(100vh-8rem))] ring-1 ring-neutral-900/5">
         <div className="sticky top-0 z-20 border-b border-neutral-200 bg-gradient-to-b from-white to-neutral-50/90 backdrop-blur-md px-4 py-4 sm:px-5">
           <h2 className="text-base sm:text-lg font-bold text-primary-dark tracking-tight">{selectedCourse.title}</h2>

@@ -5,7 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import AdmZip from 'adm-zip';
 import path from 'path';
 import fs from 'fs';
-import { query, queryOne, execute } from '../config/database.js';
+import { db, query, queryOne, execute } from '../config/database.js';
 import { hasPermission, getUserPermissions } from '../middleware/rbac.js';
 import { AuthRequest, Course, CourseSection, CourseWeek, CourseItem, UserDirectoryItem, ErrorCodes } from '../types/index.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -17,6 +17,7 @@ import { parseGitHubUrl, isAllowedOrg, fetchGitHubZip } from '../services/github
 
 import { canAccessCourse, courseAccessScope } from '../services/courseAccessService.js';
 import { getTiersEnabled } from '../services/badgeService.js';
+import { assertCourseOpenForEnrolment, courseRecordCounts } from '../services/courseArchiveService.js';
 
 interface CourseRow {
   id: string;
@@ -27,7 +28,19 @@ interface CourseRow {
   sponsor_label: string | null;
   approval_status?: string | null;
   approval_note?: string | null;
+  archived_at?: string | null;
+  archive_reason?: string | null;
+  archived_by_name?: string | null;
+  replaced_by_id?: string | null;
+  replaced_by_title?: string | null;
 }
+
+/** Archive columns for a course row aliased `c`; staff lists also get the reason and who archived it. */
+function archiveSelect(staff: boolean): string {
+  return ', c.archived_at, r.id AS replaced_by_id, r.title AS replaced_by_title'
+    + (staff ? ', c.archive_reason, (SELECT u.name FROM users u WHERE u.id = c.archived_by) AS archived_by_name' : '');
+}
+const ARCHIVE_JOIN = ' LEFT JOIN courses r ON r.id = c.replaced_by_course_id';
 
 /**
  * Detect whether the stored JSON is a CourseWeek[] (weeks format) or CourseSection[] (legacy).
@@ -87,6 +100,10 @@ function rowToCourse(row: CourseRow): Course {
     ...(row.approval_status ? { approvalStatus: row.approval_status } : {}),
     // The administrator's note when a course was sent back, so the lecturer can see why (N1).
     ...(row.approval_status === 'rejected' && row.approval_note ? { approvalNote: row.approval_note } : {}),
+    ...(row.archived_at ? { archived: true, archivedAt: row.archived_at } : {}),
+    ...(row.archived_at && row.archive_reason ? { archiveReason: row.archive_reason } : {}),
+    ...(row.archived_at && row.archived_by_name ? { archivedByName: row.archived_by_name } : {}),
+    ...(row.archived_at && row.replaced_by_id ? { replacedBy: { id: row.replaced_by_id, title: row.replaced_by_title ?? '' } } : {}),
   };
 }
 
@@ -108,7 +125,8 @@ export async function getCourses(req: AuthRequest, res: Response, next: NextFunc
         + (access === 'manage'
           ? ", c.approval_status, (SELECT w.review_note FROM course_approval_workflow w WHERE w.course_id = c.id) AS approval_note"
           : '')
-        + ' FROM courses c WHERE ' + scope.sql + ' ORDER BY c.title',
+        + archiveSelect(access === 'manage')
+        + ' FROM courses c' + ARCHIVE_JOIN + ' WHERE ' + scope.sql + ' ORDER BY c.title',
       scope.params,
     );
     const courses = rows.map(rowToCourse);
@@ -127,7 +145,11 @@ export async function getCourse(req: AuthRequest, res: Response, next: NextFunct
   try {
     const { id } = req.params;
     const userId = req.user?.userId;
-    const row = queryOne<CourseRow>('SELECT id, title, description, course_code, sections, sponsor_label FROM courses WHERE id = ?', [id]);
+    const row = queryOne<CourseRow>(
+      'SELECT c.id, c.title, c.description, c.course_code, c.sections, c.sponsor_label' + archiveSelect(false)
+        + ' FROM courses c' + ARCHIVE_JOIN + ' WHERE c.id = ?',
+      [id],
+    );
     if (!row) {
       throw new AppError('Course not found', 404, ErrorCodes.NOT_FOUND);
     }
@@ -843,7 +865,20 @@ export async function deleteCourse(req: AuthRequest, res: Response, next: NextFu
     if (!existing) {
       throw new AppError('Course not found', 404, ErrorCodes.NOT_FOUND);
     }
-    execute('DELETE FROM courses WHERE id = ?', [id]);
+    // Certificates, payments and cohorts must keep their course: archive such a course instead.
+    const records = courseRecordCounts(id);
+    if (records.certificates || records.applications || records.payments || records.cohorts) {
+      throw new AppError(
+        'This course has certificates, payments or cohorts, so it cannot be deleted. Archive it instead: '
+          + 'it stops taking new learners and everything already issued keeps working.',
+        409,
+        ErrorCodes.COURSE_HAS_RECORDS,
+      );
+    }
+    db.transaction(() => {
+      execute('UPDATE courses SET replaced_by_course_id = NULL WHERE replaced_by_course_id = ?', [id]);
+      execute('DELETE FROM courses WHERE id = ?', [id]);
+    })();
     res.json({ success: true });
   } catch (error) {
     next(error);
@@ -937,6 +972,7 @@ export async function addCourseMember(req: AuthRequest, res: Response, next: Nex
       res.json({ success: true });
       return;
     }
+    assertCourseOpenForEnrolment(courseId);
 
     execute('INSERT INTO user_course_codes (user_id, course_code) VALUES (?, ?)', [targetUserId, course.course_code]);
 

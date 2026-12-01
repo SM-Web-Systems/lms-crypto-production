@@ -26,6 +26,7 @@ import { backfillTestnetCertificateNetwork } from './certificateNetworkBackfill.
 import logger from '../utils/logger.js';
 import { ensurePaymentDeclineColumns } from './paymentDeclineMigration.js';
 import { ensureAccountStatusColumns } from './accountStatusMigration.js';
+import { ensureCourseArchiveColumns } from './courseArchiveMigration.js';
 import { captureForeignKeyEvidence, assertNoNewForeignKeyEvidence } from './foreignKeyIntegrity.js';
 
 dotenv.config();
@@ -1281,6 +1282,7 @@ function ensureCoursesApprovalStatus(): void {
   }
 }
 startupMigrations.push(ensureCoursesApprovalStatus);
+startupMigrations.push(() => ensureCourseArchiveColumns(db));
 
 // Phase A: Add reward_balance column to users (live DB migration)
 function ensureUsersRewardBalance(): void {

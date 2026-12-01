@@ -185,7 +185,12 @@ CREATE TABLE IF NOT EXISTS courses (
   sections TEXT NOT NULL DEFAULT '[]',
   sponsor_label TEXT,
   tenant_id TEXT REFERENCES tenants(id) ON DELETE SET NULL,
-  approval_status TEXT DEFAULT 'published'
+  approval_status TEXT DEFAULT 'published',
+  -- Course archive (suspended or replaced by a newer version; nothing is deleted)
+  archived_at TEXT DEFAULT NULL,
+  archived_by TEXT DEFAULT NULL,
+  archive_reason TEXT DEFAULT NULL,
+  replaced_by_course_id TEXT DEFAULT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_courses_course_code ON courses(course_code);
 CREATE INDEX IF NOT EXISTS idx_courses_tenant ON courses(tenant_id);
