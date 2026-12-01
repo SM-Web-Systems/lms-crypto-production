@@ -560,6 +560,34 @@ describe('UserRoleManager account access', () => {
     expect(await screen.findByTestId('account-access-result')).toHaveTextContent('0 accounts enabled. 1 not changed: Carol Lecturer (this account is at or above your level).');
   });
 
+  it('books a disable to start later and shows it as booked', async () => {
+    access.canManage = true;
+    const booked = { ...USERS[1], accountStatus: 'scheduled' as const, disabledFrom: '2027-01-02T00:00:00.000Z', disabledUntil: '2027-01-09T00:00:00.000Z', disabledReason: 'Holiday', disabledAt: null };
+    (usersService.getUsers as Mock).mockResolvedValueOnce(ACCESS_USERS).mockResolvedValue([booked, ACCESS_USERS[1], ACCESS_USERS[2]]);
+    (usersService.disableUsers as Mock).mockResolvedValueOnce({ results: [{ userId: 'u2', name: 'Bob Student', outcome: 'scheduled' }], changed: 1, refused: 0 });
+    const user = userEvent.setup();
+    renderComponent();
+    await screen.findByText('Bob Student');
+    await user.click(screen.getByRole('checkbox', { name: 'Select Bob Student' }));
+    await user.click(within(screen.getByTestId('account-bulk-bar')).getByRole('button', { name: 'Disable' }));
+    const form = screen.getByTestId('account-access-form');
+    await user.type(within(form).getByLabelText(/Reason/), 'Holiday');
+    await user.type(within(form).getByLabelText(/Start date/), '2027-01-09');
+    await user.type(within(form).getByLabelText(/Return date/), '2027-01-02');
+    await user.click(within(form).getByRole('button', { name: 'Disable' }));
+    // A return date before the start is refused (the date field's minimum, then our own check).
+    expect(usersService.disableUsers).not.toHaveBeenCalled();
+    await user.clear(within(form).getByLabelText(/Start date/));
+    await user.type(within(form).getByLabelText(/Start date/), '2027-01-01');
+    await user.click(within(form).getByRole('button', { name: 'Disable' }));
+    await waitFor(() => expect(usersService.disableUsers).toHaveBeenCalledTimes(1));
+    const [ids, , until, from] = (usersService.disableUsers as Mock).mock.calls[0];
+    expect(ids).toEqual(['u2']);
+    expect(new Date(from).getTime()).toBeLessThan(new Date(until).getTime());
+    expect(await screen.findByTestId('account-access-result')).toHaveTextContent('1 account scheduled to be disabled.');
+    expect(await screen.findByTestId('scheduled-badge-u2')).toHaveTextContent(/Disabled from/);
+  });
+
   it('filters by account status', async () => {
     (usersService.getUsers as Mock).mockResolvedValueOnce(ACCESS_USERS);
     const user = userEvent.setup();

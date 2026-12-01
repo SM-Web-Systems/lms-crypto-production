@@ -10,6 +10,7 @@ import type { Database } from 'better-sqlite3';
  *   disabled_by      users.id of the administrator who disabled it
  *   disabled_reason  why (required by the API)
  *   disabled_until   optional return date: from then on the account counts as active again
+ *   disabled_from    optional later start (a holiday booked ahead); null once the disable is in effect
  */
 export const ACCOUNT_STATUS_COLUMNS: Array<[string, string]> = [
   ['account_status', "TEXT NOT NULL DEFAULT 'active' CHECK (account_status IN ('active', 'disabled'))"],
@@ -17,6 +18,7 @@ export const ACCOUNT_STATUS_COLUMNS: Array<[string, string]> = [
   ['disabled_by', 'TEXT DEFAULT NULL'],
   ['disabled_reason', 'TEXT DEFAULT NULL'],
   ['disabled_until', 'TEXT DEFAULT NULL'],
+  ['disabled_from', 'TEXT DEFAULT NULL'],
 ];
 
 export function ensureAccountStatusColumns(db: Database): void {

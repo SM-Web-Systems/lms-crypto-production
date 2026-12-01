@@ -741,6 +741,7 @@
       "disabled_by",
       "disabled_reason",
       "disabled_until",
+      "disabled_from",
       "created_at",
       "updated_at",
       "auth_provider",

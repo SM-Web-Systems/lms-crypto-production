@@ -30,6 +30,7 @@ import { AccountAccessForm, type AccountAccessTarget } from './AccountAccessForm
 import { describeAccountChange } from '../utils/accountAccess';
 
 const isDisabled = (u: UserDirectoryItem) => u.accountStatus === 'disabled';
+const isScheduled = (u: UserDirectoryItem) => u.accountStatus === 'scheduled';
 const dateLabel = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -48,7 +49,7 @@ export function UserRoleManager() {
   const [listError, setListError] = useState('');
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'disabled'>('');
+  const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'disabled' | 'scheduled'>('');
 
   // ── Account access (disable / enable) ──────────────────────────────────
   const [canManageAccess, setCanManageAccess] = useState(false);
@@ -203,7 +204,8 @@ export function UserRoleManager() {
       const labels = roleLabels(u);
       if (roleFilter && !labels.includes(roleFilter)) return false;
       if (statusFilter === 'disabled' && !isDisabled(u)) return false;
-      if (statusFilter === 'active' && isDisabled(u)) return false;
+      if (statusFilter === 'scheduled' && !isScheduled(u)) return false;
+      if (statusFilter === 'active' && (isDisabled(u) || isScheduled(u))) return false;
       if (!q) return true;
       return u.name.toLowerCase().includes(q)
         || (u.email ?? '').toLowerCase().includes(q)
@@ -213,6 +215,7 @@ export function UserRoleManager() {
   }, [users, search, roleFilter, statusFilter]);
 
   const disabledCount = useMemo(() => users.filter(isDisabled).length, [users]);
+  const scheduledCount = useMemo(() => users.filter(isScheduled).length, [users]);
   const selectable = useCallback((u: UserDirectoryItem) => canManageAccess && !u.restricted, [canManageAccess]);
   const shownSelectable = useMemo(() => filteredUsers.filter(selectable), [filteredUsers, selectable]);
   const allShownChecked = shownSelectable.length > 0 && shownSelectable.every(u => checked.has(u.id));
@@ -289,12 +292,13 @@ export function UserRoleManager() {
                   <select
                     aria-label="Filter users by account status"
                     value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value as '' | 'active' | 'disabled')}
+                    onChange={(e) => setStatusFilter(e.target.value as '' | 'active' | 'disabled' | 'scheduled')}
                     className="border border-neutral-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent-teal sm:w-44"
                   >
                     <option value="">Any status</option>
-                    <option value="active">Active ({users.length - disabledCount})</option>
+                    <option value="active">Active ({users.length - disabledCount - scheduledCount})</option>
                     <option value="disabled">Disabled ({disabledCount})</option>
+                    {scheduledCount > 0 && <option value="scheduled">Disable booked ({scheduledCount})</option>}
                   </select>
                 )}
               </div>
@@ -413,6 +417,16 @@ export function UserRoleManager() {
                                   >
                                     <Ban className="h-3 w-3" aria-hidden="true" />
                                     Disabled{u.disabledUntil ? ` until ${dateLabel(u.disabledUntil)}` : ''}
+                                  </span>
+                                )}
+                                {isScheduled(u) && u.disabledFrom && (
+                                  <span
+                                    className="ml-2 inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800"
+                                    title={u.disabledReason ?? undefined}
+                                    data-testid={`scheduled-badge-${u.id}`}
+                                  >
+                                    <Ban className="h-3 w-3" aria-hidden="true" />
+                                    Disabled from {dateLabel(u.disabledFrom)}{u.disabledUntil ? ` to ${dateLabel(u.disabledUntil)}` : ''}
                                   </span>
                                 )}
                               </td>
@@ -554,6 +568,17 @@ export function UserRoleManager() {
                           {selectedUser.disabledReason && <p className="text-xs text-neutral-600 [overflow-wrap:anywhere]">Reason: {selectedUser.disabledReason}</p>}
                           <Button size="sm" variant="outline" className="mt-2" onClick={() => openAccessForm('enable', [selectedUser.id])}>
                             Enable account
+                          </Button>
+                        </>
+                      ) : isScheduled(selectedUser) && selectedUser.disabledFrom ? (
+                        <>
+                          <p className="text-sm text-amber-800">
+                            Active until {dateLabel(selectedUser.disabledFrom)}, then disabled
+                            {selectedUser.disabledUntil ? ` until ${dateLabel(selectedUser.disabledUntil)}` : ''}.
+                          </p>
+                          {selectedUser.disabledReason && <p className="text-xs text-neutral-600 [overflow-wrap:anywhere]">Reason: {selectedUser.disabledReason}</p>}
+                          <Button size="sm" variant="outline" className="mt-2" onClick={() => openAccessForm('enable', [selectedUser.id])}>
+                            Cancel booked disable
                           </Button>
                         </>
                       ) : (

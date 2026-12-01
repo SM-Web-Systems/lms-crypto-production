@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS users (
   disabled_by TEXT DEFAULT NULL,
   disabled_reason TEXT DEFAULT NULL,
   disabled_until TEXT DEFAULT NULL,
+  disabled_from TEXT DEFAULT NULL,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now'))
 );
