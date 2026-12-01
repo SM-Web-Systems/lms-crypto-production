@@ -98,7 +98,7 @@
   },
   "overrides": {
     "swagger-jsdoc": {
-      "glob": "14.0.2"
+      "glob": "14.0.6"
     },
     "readdir-glob": {
       "minimatch": "11.0.1"
