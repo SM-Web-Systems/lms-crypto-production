@@ -11,12 +11,15 @@ import type { Database } from 'better-sqlite3';
  *   archive_reason         optional note (why)
  *   replaced_by_course_id  optional newer version of this course (checked by the API, no foreign key so
  *                          older databases need no table rebuild; cleared when that course is deleted)
+ *   archive_mode           'archived' (learners who have it keep it) or 'suspended' (hidden from them too);
+ *                          NULL when the course is open
  */
 export const COURSE_ARCHIVE_COLUMNS: Array<[string, string]> = [
   ['archived_at', 'TEXT DEFAULT NULL'],
   ['archived_by', 'TEXT DEFAULT NULL'],
   ['archive_reason', 'TEXT DEFAULT NULL'],
   ['replaced_by_course_id', 'TEXT DEFAULT NULL'],
+  ['archive_mode', "TEXT DEFAULT NULL CHECK (archive_mode IS NULL OR archive_mode IN ('archived', 'suspended'))"],
 ];
 
 export function ensureCourseArchiveColumns(db: Database): void {

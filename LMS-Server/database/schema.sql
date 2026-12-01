@@ -190,7 +190,8 @@ CREATE TABLE IF NOT EXISTS courses (
   archived_at TEXT DEFAULT NULL,
   archived_by TEXT DEFAULT NULL,
   archive_reason TEXT DEFAULT NULL,
-  replaced_by_course_id TEXT DEFAULT NULL
+  replaced_by_course_id TEXT DEFAULT NULL,
+  archive_mode TEXT DEFAULT NULL CHECK (archive_mode IS NULL OR archive_mode IN ('archived', 'suspended'))
 );
 CREATE INDEX IF NOT EXISTS idx_courses_course_code ON courses(course_code);
 CREATE INDEX IF NOT EXISTS idx_courses_tenant ON courses(tenant_id);

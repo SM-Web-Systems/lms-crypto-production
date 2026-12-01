@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import api from '../../services/api';
 import { courseService } from '../../services/courseService';
-import { ArchivedBadge, ArchivedCourseBanner, ArchivedCourseNote } from '../../components/CourseArchive';
+import { ArchivedBadge, ArchivedCourseBanner, ArchivedCourseNote, SuspendedCoursesNote } from '../../components/CourseArchive';
 import type { Course } from '../../types/course';
 
 const originalAdapter = api.defaults.adapter;
@@ -50,10 +50,33 @@ describe('courseService archive calls', () => {
     expect(c).toMatchObject({ archived: true, replacedBy: { id: 'c2', title: 'New course' } });
 
     await courseService.archiveCourse('c1', { reason: '  Suspended  ', replacedByCourseId: '' });
+    await courseService.archiveCourse('c1', { mode: 'suspended', replacedByCourseId: 'c2', grantReplacement: true });
+    await courseService.archiveCourse('c1', { grantReplacement: true });
     await courseService.restoreCourse('c1');
     expect(calls.slice(1)).toEqual([
-      { method: 'post', url: '/courses/c1/archive', data: { reason: 'Suspended' } },
+      { method: 'post', url: '/courses/c1/archive', data: { reason: 'Suspended', mode: 'archived' } },
+      { method: 'post', url: '/courses/c1/archive', data: { mode: 'suspended', replacedByCourseId: 'c2', grantReplacement: true } },
+      { method: 'post', url: '/courses/c1/archive', data: { mode: 'archived' } },
       { method: 'post', url: '/courses/c1/restore', data: undefined },
     ]);
+  });
+});
+
+describe('suspended courses', () => {
+  it('badge and admin note say Suspended', () => {
+    render(<><ArchivedBadge course={{ archived: true, suspended: true }} /><ArchivedCourseNote course={{ ...archived, suspended: true }} /></>);
+    expect(screen.getByText('Suspended')).toBeInTheDocument();
+    expect(screen.getByText(/hidden from the learners who have it/)).toBeInTheDocument();
+  });
+
+  it('learner dashboard note names the suspended course and its newer version', async () => {
+    api.defaults.adapter = (async (config: InternalAxiosRequestConfig) => ({
+      status: 200, statusText: '', headers: {}, config,
+      data: { success: true, data: { courses: [], suspendedCourses: [{ id: 'c1', title: 'Old course', replacedBy: { id: 'c2', title: 'New course' } }] } },
+    }) as AxiosResponse) as AxiosAdapter;
+    render(<SuspendedCoursesNote />);
+    expect(await screen.findByText('A course you were taking has been suspended')).toBeInTheDocument();
+    expect(screen.getByText('Old course')).toBeInTheDocument();
+    expect(screen.getByText('New course')).toBeInTheDocument();
   });
 });

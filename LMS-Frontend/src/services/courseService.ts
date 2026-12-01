@@ -12,7 +12,7 @@ function generateId(): string {
 type ApiCourse = {
   id: string; title: string; description?: string; courseCode?: string; sections?: unknown; weeks?: unknown;
   sponsorLabel?: string; approvalStatus?: string;
-  archived?: boolean; archivedAt?: string; archiveReason?: string; archivedByName?: string; replacedBy?: { id: string; title: string };
+  archived?: boolean; suspended?: boolean; archivedAt?: string; archiveReason?: string; archivedByName?: string; replacedBy?: { id: string; title: string };
 };
 
 function fromApiCourse(c: ApiCourse): Course {
@@ -28,6 +28,7 @@ function fromApiCourse(c: ApiCourse): Course {
     ...(c.sponsorLabel ? { sponsorLabel: c.sponsorLabel } : {}),
     ...(c.approvalStatus ? { approvalStatus: c.approvalStatus as CourseApprovalStatus } : {}),
     ...(c.archived ? { archived: true, archivedAt: c.archivedAt } : {}),
+    ...(c.archived && c.suspended ? { suspended: true } : {}),
     ...(c.archived && c.archiveReason ? { archiveReason: c.archiveReason } : {}),
     ...(c.archived && c.archivedByName ? { archivedByName: c.archivedByName } : {}),
     ...(c.archived && c.replacedBy ? { replacedBy: c.replacedBy } : {}),
@@ -134,11 +135,24 @@ export const courseService = {
    * Administrator: archive a course that was suspended or replaced by a newer version. It takes no new
    * learners; learners who have it keep it, and certificates and payments are untouched.
    */
-  async archiveCourse(id: string, opts: { reason?: string; replacedByCourseId?: string }): Promise<void> {
-    await api.post(`/courses/${encodeURIComponent(id)}/archive`, {
+  async archiveCourse(id: string, opts: {
+    reason?: string; replacedByCourseId?: string; mode?: 'archived' | 'suspended'; grantReplacement?: boolean;
+  }): Promise<{ grantedCount: number }> {
+    const res = await api.post<{ success?: boolean; data?: { grantedCount?: number } }>(`/courses/${encodeURIComponent(id)}/archive`, {
       reason: opts.reason?.trim() || undefined,
       replacedByCourseId: opts.replacedByCourseId || undefined,
+      mode: opts.mode ?? 'archived',
+      ...(opts.grantReplacement && opts.replacedByCourseId ? { grantReplacement: true } : {}),
     });
+    return { grantedCount: res.data?.data?.grantedCount ?? 0 };
+  },
+
+  /** Learner: my suspended courses (hidden from my list), with the newer course when one is set. */
+  async fetchSuspendedCourses(): Promise<Array<{ id: string; title: string; replacedBy: { id: string; title: string } | null }>> {
+    const res = await api.get<{ data?: { suspendedCourses?: Array<{ id: string; title: string; replacedBy: { id: string; title: string } | null }> } }>(
+      '/courses', { params: { access: 'enrolled' } },
+    );
+    return res.data?.data?.suspendedCourses ?? [];
   },
 
   /** Administrator: restore an archived course so it takes new learners again. */
