@@ -26,7 +26,8 @@ import { RoleBadges } from './RoleBadges';
 import { roleLabels } from '../utils/rolePresentation';
 import { RoleRequestQueue } from './RoleRequestQueue';
 import { getErrorMessage } from '../utils/apiError';
-import { AccountAccessForm, describeAccountChange, type AccountAccessTarget } from './AccountAccessForm';
+import { AccountAccessForm, type AccountAccessTarget } from './AccountAccessForm';
+import { describeAccountChange } from '../utils/accountAccess';
 
 const isDisabled = (u: UserDirectoryItem) => u.accountStatus === 'disabled';
 const dateLabel = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
