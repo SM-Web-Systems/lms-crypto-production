@@ -192,7 +192,11 @@
       "sections",
       "sponsor_label",
       "tenant_id",
-      "approval_status"
+      "approval_status",
+      "archived_at",
+      "archived_by",
+      "archive_reason",
+      "replaced_by_course_id"
     ],
     "data_exports": [
       "id",

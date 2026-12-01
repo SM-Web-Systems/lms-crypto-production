@@ -7,6 +7,7 @@ import { getUserPermissions, hasPermission } from '../middleware/rbac.js';
 import { accountStatusSummaries } from '../services/accountStatusService.js';
 import { courseAccessScope } from '../services/courseAccessService.js';
 import { canSeeFullDirectory, lecturerLearnerScope, redactAboveViewer } from '../services/directoryVisibilityService.js';
+import { archivedCourseCodes } from '../services/courseArchiveService.js';
 
 function getUserCourseCodes(userId: string): string[] {
   const rows = query<{ course_code: string }>(
@@ -180,6 +181,18 @@ function validCourseCodes(courseCodes: unknown): string[] {
   return unique;
 }
 
+function refuseArchivedCodes(added: string[]): void {
+  const archived = archivedCourseCodes(added);
+  if (archived.length) {
+    throw new AppError(
+      `Course ${archived.join(', ')} is archived and does not take new learners`,
+      409,
+      ErrorCodes.COURSE_ARCHIVED,
+      archived.map((code) => ({ field: 'courseCodes', message: `${code} is archived` })),
+    );
+  }
+}
+
 export function getPendingCourseCodes(email: string): string[] {
   return (query<{ course_code: string }>('SELECT course_code FROM pending_course_codes WHERE email = ? COLLATE NOCASE ORDER BY course_code', [email]))
     .map((r) => r.course_code);
@@ -212,6 +225,8 @@ export async function patchUser(req: AuthRequest, res: Response, next: NextFunct
         return;
       }
       const codes = validCourseCodes(courseCodes);
+      const pendingNow = new Set(getPendingCourseCodes(pendingStudent.email));
+      refuseArchivedCodes(codes.filter((code) => !pendingNow.has(code)));
       db.transaction(() => {
         execute('DELETE FROM pending_course_codes WHERE email = ? COLLATE NOCASE', [pendingStudent.email]);
         for (const code of codes) execute('INSERT INTO pending_course_codes (email, course_code) VALUES (?, ?)', [pendingStudent.email, code]);
@@ -230,6 +245,9 @@ export async function patchUser(req: AuthRequest, res: Response, next: NextFunct
     }
 
     const unique = validCourseCodes(courseCodes);
+    // Keeping an archived course a learner already has is fine; adding one is a new enrolment and is refused.
+    const current = new Set(getUserCourseCodes(targetUserId));
+    refuseArchivedCodes(unique.filter((code) => !current.has(code)));
 
     execute('DELETE FROM user_course_codes WHERE user_id = ?', [targetUserId]);
     for (const code of unique) {

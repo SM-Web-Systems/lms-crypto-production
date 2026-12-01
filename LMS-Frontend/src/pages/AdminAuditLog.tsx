@@ -14,6 +14,9 @@ const ACTION_LABELS: Record<string, string> = {
   'rbac.operator_admin_granted': 'Administrator granted from the server console',
   'rbac.account_disabled': 'Account switched off',
   'rbac.account_enabled': 'Account switched back on',
+  'course.archived': 'Course archived',
+  'course.archive_updated': 'Archive details changed',
+  'course.restored': 'Course restored',
 };
 
 function readableDetails(entry: AuditLogEntry): string {
@@ -21,7 +24,8 @@ function readableDetails(entry: AuditLogEntry): string {
   const roleName = /roleName=(.+)$/.exec(entry.details)?.[1];
   if (roleName) return roleName;
   try {
-    const parsed = JSON.parse(entry.details) as { before?: unknown[]; after?: unknown[]; permissionCount?: number };
+    const parsed = JSON.parse(entry.details) as { before?: unknown[]; after?: unknown[]; permissionCount?: number; reason?: string | null; title?: string };
+    if (entry.action.startsWith('course.')) return [entry.targetName ? '' : parsed.title, parsed.reason].filter(Boolean).join(' · ');
     if (typeof parsed.permissionCount === 'number') return `${parsed.permissionCount} permissions now`;
     if (Array.isArray(parsed.before) && Array.isArray(parsed.after)) return `${parsed.before.length} roles before, ${parsed.after.length} after`;
   } catch { /* plain text */ }
@@ -51,7 +55,7 @@ export default function AdminAuditLog() {
         <History className="h-8 w-8 text-primary-600 mr-3 shrink-0" aria-hidden />
         <div>
           <h1 className="text-3xl font-bold text-neutral-800">Audit log</h1>
-          <p className="text-neutral-600 mt-1 max-w-prose">Who gave, removed or changed roles and permissions, newest first.</p>
+          <p className="text-neutral-600 mt-1 max-w-prose">Who gave, removed or changed roles and permissions, and who archived or restored courses, newest first.</p>
         </div>
       </div>
       {error && (

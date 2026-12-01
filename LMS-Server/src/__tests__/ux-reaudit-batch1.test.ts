@@ -77,7 +77,9 @@ describe('F6 audit log', () => {
     expect(res.status).toBe(200);
     const entry = res.body.data.entries.find((e: { targetName: string }) => e.targetName === 'Test student');
     expect(entry).toMatchObject({ action: 'rbac.role_assigned', actorName: 'Test admin' });
-    expect(res.body.data.entries.every((e: { action: string }) => e.action.startsWith('rbac.'))).toBe(true);
+    // Role changes and course archive actions only; nothing else (payments, messages) leaks into this screen.
+    expect(res.body.data.entries.every((e: { action: string }) => e.action.startsWith('rbac.') || e.action.startsWith('course.'))).toBe(true);
+    expect(res.body.data.entries.some((e: { action: string }) => e.action === 'payment.something')).toBe(false);
 
     expect((await request(app).get('/api/v1/admin/audit-log').set('Authorization', `Bearer ${learner.token}`)).status).toBe(403);
   });

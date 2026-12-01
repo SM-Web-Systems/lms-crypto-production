@@ -9,7 +9,13 @@ function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2);
 }
 
-function fromApiCourse(c: { id: string; title: string; description?: string; courseCode?: string; sections?: unknown; weeks?: unknown; sponsorLabel?: string; approvalStatus?: string }): Course {
+type ApiCourse = {
+  id: string; title: string; description?: string; courseCode?: string; sections?: unknown; weeks?: unknown;
+  sponsorLabel?: string; approvalStatus?: string;
+  archived?: boolean; archivedAt?: string; archiveReason?: string; archivedByName?: string; replacedBy?: { id: string; title: string };
+};
+
+function fromApiCourse(c: ApiCourse): Course {
   const sections = Array.isArray(c.sections) ? c.sections as CourseSection[] : [];
   const weeks = Array.isArray(c.weeks) ? c.weeks as CourseWeek[] : undefined;
   return {
@@ -21,6 +27,10 @@ function fromApiCourse(c: { id: string; title: string; description?: string; cou
     ...(weeks ? { weeks } : {}),
     ...(c.sponsorLabel ? { sponsorLabel: c.sponsorLabel } : {}),
     ...(c.approvalStatus ? { approvalStatus: c.approvalStatus as CourseApprovalStatus } : {}),
+    ...(c.archived ? { archived: true, archivedAt: c.archivedAt } : {}),
+    ...(c.archived && c.archiveReason ? { archiveReason: c.archiveReason } : {}),
+    ...(c.archived && c.archivedByName ? { archivedByName: c.archivedByName } : {}),
+    ...(c.archived && c.replacedBy ? { replacedBy: c.replacedBy } : {}),
   };
 }
 
@@ -118,6 +128,22 @@ export const courseService = {
 
   async deleteCourse(id: string): Promise<void> {
     await api.delete(`/courses/${id}`);
+  },
+
+  /**
+   * Administrator: archive a course that was suspended or replaced by a newer version. It takes no new
+   * learners; learners who have it keep it, and certificates and payments are untouched.
+   */
+  async archiveCourse(id: string, opts: { reason?: string; replacedByCourseId?: string }): Promise<void> {
+    await api.post(`/courses/${encodeURIComponent(id)}/archive`, {
+      reason: opts.reason?.trim() || undefined,
+      replacedByCourseId: opts.replacedByCourseId || undefined,
+    });
+  },
+
+  /** Administrator: restore an archived course so it takes new learners again. */
+  async restoreCourse(id: string): Promise<void> {
+    await api.post(`/courses/${encodeURIComponent(id)}/restore`);
   },
 
   /** Lecturer: send a draft (or rejected) course to an administrator for approval. */

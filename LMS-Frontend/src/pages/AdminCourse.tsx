@@ -20,6 +20,8 @@ import {
   X,
   AlertCircle,
   ClipboardList,
+  Archive,
+  ArchiveRestore,
 } from 'lucide-react';
 import { documentsService } from '../services/documentsService';
 import { getErrorMessage } from '../utils/apiError';
@@ -31,6 +33,7 @@ import { quizService } from '../services/quizService';
 import type { Quiz } from '../types/quiz';
 import { courseCompletionService, type CourseRequirements } from '../services/courseCompletionService';
 import CourseApprovalPanel, { ApprovalStatusBadge } from '../components/CourseApprovalPanel';
+import { ArchivedBadge, ArchivedCourseNote } from '../components/CourseArchive';
 import CertificateTierPanel from '../components/CertificateTierPanel';
 import CourseTAPanel from '../components/CourseTAPanel';
 import { toastSuccess } from '../utils/toastBus';
@@ -315,6 +318,9 @@ const AdminCourse: React.FC = () => {
   const [pdfUploadingItemTempId, setPdfUploadingItemTempId] = useState<string | null>(null);
   const [courseQuizzes, setCourseQuizzes] = useState<Quiz[]>([]);
   const [onlyAwaiting, setOnlyAwaiting] = useState(false);
+  const [courseView, setCourseView] = useState<'active' | 'archived'>('active');
+  const archiveReasonRef = useRef<HTMLTextAreaElement>(null);
+  const archiveReplacementRef = useRef<HTMLSelectElement>(null);
 
   // Fetch quizzes for current course (quiz picker)
   useEffect(() => {
@@ -347,7 +353,8 @@ const AdminCourse: React.FC = () => {
   const [reqError, setReqError] = useState('');
   const [reqScoreError, setReqScoreError] = useState('');
 
-  const awaitingCount = courses.filter((c) => c.approvalStatus === 'submitted').length;
+  const awaitingCount = courses.filter((c) => c.approvalStatus === 'submitted' && !c.archived).length;
+  const archivedCount = courses.filter((c) => c.archived).length;
 
   const loadCourses = useCallback((opts?: { silent?: boolean }) => {
     const silent = opts?.silent ?? false;
@@ -916,7 +923,7 @@ const AdminCourse: React.FC = () => {
   const handleDelete = async (id: string) => {
     const done = await ask({
       title: 'Delete this course?',
-      description: 'Students will no longer see it.',
+      description: 'This removes the course and its content for good. A course with certificates, payments or cohorts cannot be deleted: archive it instead.',
       confirmLabel: 'Delete course',
       action: async () => { await courseService.deleteCourse(id); },
     });
@@ -924,6 +931,59 @@ const AdminCourse: React.FC = () => {
     loadCourses({ silent: true });
     if (editingId === id) resetToCourseList();
     showSuccess('Course deleted.');
+  };
+
+  const handleArchive = async (course: Course) => {
+    const openCourses = courses.filter((c) => !c.archived && c.id !== course.id);
+    const done = await ask({
+      title: 'Archive this course?',
+      description: (
+        <div className="space-y-3">
+          <p>
+            <strong>{course.title}</strong> will stop taking new learners and will be hidden from course lists for new
+            enrolments. Learners who already have it keep it, and certificates, payments and rewards stay exactly as they are.
+            You can restore it at any time.
+          </p>
+          <label className="block">
+            <span className="block text-sm font-medium text-neutral-700 mb-1">Reason (optional)</span>
+            <textarea ref={archiveReasonRef} maxLength={500} rows={2} defaultValue={course.archiveReason ?? ''}
+              className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm" placeholder="e.g. Replaced by the 2027 version" />
+          </label>
+          <label className="block">
+            <span className="block text-sm font-medium text-neutral-700 mb-1">Replaced by (optional)</span>
+            <select ref={archiveReplacementRef} defaultValue={course.replacedBy?.id ?? ''}
+              className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm">
+              <option value="">No newer version</option>
+              {openCourses.map((c) => <option key={c.id} value={c.id}>{c.title}{c.courseCode ? ` (${c.courseCode})` : ''}</option>)}
+            </select>
+          </label>
+        </div>
+      ),
+      confirmLabel: course.archived ? 'Save archive details' : 'Archive course',
+      variant: 'primary',
+      action: async () => {
+        await courseService.archiveCourse(course.id, {
+          reason: archiveReasonRef.current?.value,
+          replacedByCourseId: archiveReplacementRef.current?.value,
+        });
+      },
+    });
+    if (!done) return;
+    loadCourses({ silent: true });
+    showSuccess(course.archived ? 'Archive details saved.' : `${course.title} archived.`);
+  };
+
+  const handleRestore = async (course: Course) => {
+    const done = await ask({
+      title: 'Restore this course?',
+      description: <p><strong>{course.title}</strong> will show in course lists again and can take new learners.</p>,
+      confirmLabel: 'Restore course',
+      variant: 'primary',
+      action: async () => { await courseService.restoreCourse(course.id); },
+    });
+    if (!done) return;
+    loadCourses({ silent: true });
+    showSuccess(`${course.title} restored.`);
   };
 
   const showForm = editingId !== null || courseTitle !== '' || weeks.length > 0;
@@ -962,7 +1022,19 @@ const AdminCourse: React.FC = () => {
               Download CSV template
             </Button>
           </div>
-          {awaitingCount > 0 && hasCapability(user, 'course.approve') && (
+          {archivedCount > 0 && (
+            <div className="mb-4 inline-flex rounded-lg border border-neutral-200 p-1 text-sm" role="group" aria-label="Which courses to show">
+              <button type="button" aria-pressed={courseView === 'active'} onClick={() => setCourseView('active')}
+                className={`px-3 py-1 rounded-md ${courseView === 'active' ? 'bg-primary-600 text-white' : 'text-neutral-700 hover:bg-neutral-100'}`}>
+                Active ({courses.length - archivedCount})
+              </button>
+              <button type="button" aria-pressed={courseView === 'archived'} onClick={() => setCourseView('archived')}
+                className={`px-3 py-1 rounded-md ${courseView === 'archived' ? 'bg-primary-600 text-white' : 'text-neutral-700 hover:bg-neutral-100'}`}>
+                Archived ({archivedCount})
+              </button>
+            </div>
+          )}
+          {courseView === 'active' && awaitingCount > 0 && hasCapability(user, 'course.approve') && (
             <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
               <span><strong>{awaitingCount}</strong> {awaitingCount === 1 ? 'course is' : 'courses are'} waiting for approval.</span>
               <Button size="sm" variant="outline" aria-pressed={onlyAwaiting} onClick={() => setOnlyAwaiting((v) => !v)}>
@@ -971,14 +1043,20 @@ const AdminCourse: React.FC = () => {
             </div>
           )}
           <div className="space-y-4">
-            {courses.filter((c) => !onlyAwaiting || c.approvalStatus === 'submitted').map((c) => {
+            {courseView === 'archived' && archivedCount === 0 && (
+              <p className="text-sm text-neutral-500">No archived courses.</p>
+            )}
+            {courses
+              .filter((c) => (courseView === 'archived' ? !!c.archived : !c.archived))
+              .filter((c) => courseView === 'archived' || !onlyAwaiting || c.approvalStatus === 'submitted')
+              .map((c) => {
               const courseWeeks = getCourseWeeks(c);
               const sectionCount = courseWeeks.reduce((n, w) => n + w.sections.length, 0);
               return (
                 <Card key={c.id}>
                   <CardContent className="p-4 flex items-center justify-between">
                     <div>
-                      <h3 className="font-semibold text-neutral-800 flex flex-wrap items-center gap-2">{c.title} <ApprovalStatusBadge status={c.approvalStatus} /></h3>
+                      <h3 className="font-semibold text-neutral-800 flex flex-wrap items-center gap-2">{c.title} <ApprovalStatusBadge status={c.approvalStatus} /> <ArchivedBadge course={c} /></h3>
                       <p className="text-sm text-neutral-500 mt-0.5">
                         Code: <span className="font-medium text-neutral-700">{c.courseCode ?? c.id}</span>
                         {' · '}
@@ -987,6 +1065,7 @@ const AdminCourse: React.FC = () => {
                           <>{' · '}<span className="inline-flex items-center px-1.5 py-0.5 rounded bg-violet-100 text-violet-800 text-xs font-medium ml-1">{c.sponsorLabel}</span></>
                         )}
                       </p>
+                      <ArchivedCourseNote course={c} />
                     </div>
                     <div className="flex gap-2 flex-wrap">
                       <Button variant="outline" size="sm" onClick={() => setPreviewCourse(c)}>
@@ -997,8 +1076,25 @@ const AdminCourse: React.FC = () => {
                         <Pencil className="h-4 w-4 mr-1" />
                         Edit
                       </Button>
+                      {hasCapability(user, 'course.delete') && (c.archived ? (
+                        <>
+                          <Button variant="outline" size="sm" onClick={() => handleArchive(c)}>
+                            <Archive className="h-4 w-4 mr-1" />
+                            Archive details
+                          </Button>
+                          <Button variant="outline" size="sm" onClick={() => handleRestore(c)}>
+                            <ArchiveRestore className="h-4 w-4 mr-1" />
+                            Restore
+                          </Button>
+                        </>
+                      ) : (
+                        <Button variant="outline" size="sm" onClick={() => handleArchive(c)}>
+                          <Archive className="h-4 w-4 mr-1" />
+                          Archive
+                        </Button>
+                      ))}
                       {hasCapability(user, 'course.delete') && (
-                        <Button variant="outline" size="sm" onClick={() => handleDelete(c.id)} className="text-red-600 hover:bg-red-50">
+                        <Button variant="outline" size="sm" onClick={() => handleDelete(c.id)} className="text-red-600 hover:bg-red-50" aria-label={`Delete ${c.title}`}>
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       )}

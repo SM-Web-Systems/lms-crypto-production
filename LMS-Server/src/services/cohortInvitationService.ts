@@ -72,6 +72,13 @@ export function myPendingCohortInvitations(userId: string) {
     Array<{ id: string; className: string; groupType: 'cohort'; invitedBy: string; createdAt: string }>;
 }
 
+/** True when this is my pending cohort invitation and its course is archived (accepting it is refused; declining is fine). */
+export function cohortInvitationCourseArchived(userId: string, invitationId: string): boolean {
+  return !!db.prepare(`SELECT 1 FROM cohort_invitations i
+    JOIN sponsor_cohorts sc ON sc.id = i.cohort_id JOIN courses c ON c.id = sc.course_id
+    WHERE i.id = ? AND i.invited_user_id = ? AND i.status = 'pending' AND c.archived_at IS NOT NULL`).get(invitationId, userId);
+}
+
 /** Accept or decline my own pending cohort invitation. Accepting enrols me in the cohort's course. */
 export function respondToCohortInvitation(userId: string, invitationId: string, accept: boolean): boolean {
   return db.transaction(() => {
