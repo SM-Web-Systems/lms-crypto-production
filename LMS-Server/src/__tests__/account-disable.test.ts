@@ -17,7 +17,7 @@ import { createRewardClaim, verifyRewardClaim } from '../services/rewards/reward
 import { payRewardClaim, setPayoutHorizonForTests } from '../services/rewards/rewardPayoutService.js';
 import { mintCredential, mintCredentialForQuiz } from '../services/mintService.js';
 import {
-  activeDisable, disableAccounts, enableAccounts, isAccountDisabled, RETURN_DATE_ACTOR, validUntil,
+  activeDisable, disableAccounts, disableInEffectSql, enableAccounts, isAccountDisabled, RETURN_DATE_ACTOR, START_DATE_ACTOR, validUntil,
 } from '../services/accountStatusService.js';
 
 const PASSWORD = 'password123';
@@ -286,5 +286,76 @@ describe('claims, payouts and mints', () => {
       .rejects.toThrow(/switched off/);
     await mintCredentialForQuiz({ userId: l.id, quizId: 'q', walletAddress: l.kp.publicKey() });
     expect(db.prepare('SELECT COUNT(*) AS n FROM nft_credentials WHERE user_id = ?').get(l.id)).toEqual({ n: 0 });
+  });
+});
+
+describe('booked start date', () => {
+  const day = 86400_000;
+  it('keeps the account working until the start, then refuses it and revokes its sessions once', async () => {
+    const staff = makeUser('role_instructor');
+    const t = tokenFor(staff);
+    const from = new Date(Date.now() + 2 * day).toISOString();
+    const until = new Date(Date.now() + 9 * day).toISOString();
+    const res = await disable(adminToken, { userIds: [staff.id], reason: 'Holiday', from, until });
+    expect(res.status).toBe(200);
+    expect(res.body.data.results[0].outcome).toBe('scheduled');
+    // Before the start: still works, sessions intact, directory says scheduled.
+    expect((await request(app).get('/api/v1/auth/me').set('Authorization', `Bearer ${t}`)).status).toBe(200);
+    expect((await request(app).post('/api/v1/auth/login').send({ email: staff.email, password: PASSWORD })).status).toBe(200);
+    const dir = await request(app).get('/api/v1/users').set('Authorization', `Bearer ${adminToken}`);
+    expect(dir.body.data.users.find((u: { id: string }) => u.id === staff.id)).toMatchObject({
+      accountStatus: 'scheduled', disabledFrom: from.replace(/\.\d{3}Z$/, '.000Z'), disabledReason: 'Holiday',
+    });
+
+    // The start arrives.
+    db.prepare("UPDATE users SET disabled_from = datetime('now', '-1 minute') WHERE id = ?").run(staff.id);
+    const me = await request(app).get('/api/v1/auth/me').set('Authorization', `Bearer ${t}`);
+    expect([401, 403]).toContain(me.status);
+    expect((db.prepare('SELECT COUNT(*) AS n FROM active_sessions WHERE user_id = ? AND revoked_at IS NULL').get(staff.id) as { n: number }).n).toBe(0);
+    expect((await request(app).post('/api/v1/auth/login').send({ email: staff.email, password: PASSWORD })).status).toBe(403);
+    const row = db.prepare('SELECT disabled_from, disabled_at, disabled_until FROM users WHERE id = ?').get(staff.id) as Record<string, string | null>;
+    expect(row.disabled_from).toBeNull();
+    expect(row.disabled_at).not.toBeNull();
+    expect(row.disabled_until).not.toBeNull();
+    const started = db.prepare("SELECT actor_id FROM audit_log WHERE action = 'rbac.account_disabled' AND target_id = ? ORDER BY id").all(staff.id);
+    expect(started).toEqual([{ actor_id: admin.id }, { actor_id: START_DATE_ACTOR }]);
+  });
+
+  it('can be cancelled before it starts, and validates dates', async () => {
+    const s1 = makeUser('role_student');
+    const from = new Date(Date.now() + day).toISOString();
+    expect(disableAccounts(admin.id, [s1.id], 'Break', undefined, from)[0].outcome).toBe('scheduled');
+    expect(enableAccounts(admin.id, [s1.id], undefined)[0].outcome).toBe('enabled');
+    expect(db.prepare('SELECT account_status, disabled_from FROM users WHERE id = ?').get(s1.id)).toEqual({ account_status: 'active', disabled_from: null });
+    expect((await disable(adminToken, { userIds: [s1.id], reason: 'x', from: '2020-01-01' })).status).toBe(400);
+    expect((await disable(adminToken, { userIds: [s1.id], reason: 'x', from, until: from })).status).toBe(400);
+  });
+
+  it('will not book a later start on an account that is already disabled', () => {
+    const s1 = makeUser('role_student');
+    disableAccounts(admin.id, [s1.id], 'Now', undefined);
+    const r = disableAccounts(admin.id, [s1.id], 'Later', undefined, new Date(Date.now() + day).toISOString());
+    expect(r[0].outcome).toBe('refused');
+    expect(isAccountDisabled(s1.id)).toBe(true);
+  });
+});
+
+describe('push and offline checks', () => {
+  it('disableInEffectSql matches only accounts whose disable is in effect now', () => {
+    const now = makeUser('role_student'); const later = makeUser('role_student');
+    const ended = makeUser('role_student'); const active = makeUser('role_student');
+    disableAccounts(admin.id, [now.id], 'x', undefined);
+    disableAccounts(admin.id, [later.id], 'x', undefined, new Date(Date.now() + 86400_000).toISOString());
+    db.prepare("UPDATE users SET account_status = 'disabled', disabled_until = datetime('now', '-1 minute') WHERE id = ?").run(ended.id);
+    const ids = [now.id, later.id, ended.id, active.id];
+    const hit = (db.prepare(`SELECT u.id FROM users u WHERE u.id IN (?, ?, ?, ?) AND ${disableInEffectSql('u')}`).all(...ids) as { id: string }[]).map(r => r.id);
+    expect(hit).toEqual([now.id]);
+  });
+
+  it('push delivery, web push and offline leases all filter on it', async () => {
+    const fs = await import('node:fs');
+    for (const f of ['pushDeliveryService.ts', 'webPushService.ts', 'offlineLearningService.ts']) {
+      expect(fs.readFileSync(new URL(`../services/${f}`, import.meta.url), 'utf8')).toContain("AND NOT ${disableInEffectSql('u')}");
+    }
   });
 });

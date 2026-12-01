@@ -6,16 +6,16 @@ function summary(results: AccountChangeResult[]) {
   const count = (o: AccountChangeResult['outcome']) => results.filter(r => r.outcome === o).length;
   return {
     results,
-    changed: count('disabled') + count('updated') + count('enabled'),
+    changed: count('disabled') + count('scheduled') + count('updated') + count('enabled'),
     refused: count('refused') + count('not_found'),
   };
 }
 
-/** POST /users/disable { userIds, reason, until? } — user.suspend only. */
+/** POST /users/disable { userIds, reason, until?, from? } — user.suspend only. `from` books a later start. */
 export function disableUsers(req: AuthRequest, res: Response, next: NextFunction): void {
   try {
-    const { userIds, reason, until } = req.body ?? {};
-    res.json({ success: true, data: summary(disableAccounts(req.user!.userId, userIds, reason, until)) });
+    const { userIds, reason, until, from } = req.body ?? {};
+    res.json({ success: true, data: summary(disableAccounts(req.user!.userId, userIds, reason, until, from)) });
   } catch (error) { next(error); }
 }
 

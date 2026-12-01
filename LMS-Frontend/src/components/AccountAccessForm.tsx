@@ -3,7 +3,8 @@
  *
  * Disabling signs the people out everywhere at once and stops sign-in, reward claims, payouts and
  * certificate mints. Nothing is deleted and roles are kept, so enabling gives the same access back.
- * A reason is required to disable; a return date is optional (the account comes back on by itself).
+ * A reason is required to disable. A start date (book a holiday ahead) and a return date (the account
+ * comes back on by itself) are optional.
  */
 import { useState } from 'react';
 import { Button } from './Button';
@@ -29,6 +30,7 @@ function tomorrow(): string {
 export function AccountAccessForm({ mode, targets, onDone, onCancel }: Props) {
   const [reason, setReason] = useState('');
   const [returnDate, setReturnDate] = useState('');
+  const [startDate, setStartDate] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const disabling = mode === 'disable';
@@ -38,13 +40,15 @@ export function AccountAccessForm({ mode, targets, onDone, onCancel }: Props) {
     e.preventDefault();
     setError('');
     if (disabling && !reason.trim()) { setError('Give a reason, for example "On leave until 5 January".'); return; }
+    if (disabling && startDate && returnDate && returnDate <= startDate) { setError('The return date must be after the start date.'); return; }
     setSaving(true);
     try {
       const ids = targets.map(t => t.id);
       // The return date means the start of that day where the admin is.
       const until = returnDate ? new Date(`${returnDate}T00:00:00`).toISOString() : null;
+      const from = startDate ? new Date(`${startDate}T00:00:00`).toISOString() : null;
       const summary = disabling
-        ? await usersService.disableUsers(ids, reason.trim(), until)
+        ? await usersService.disableUsers(ids, reason.trim(), until, from)
         : await usersService.enableUsers(ids, reason.trim() || undefined);
       onDone(summary);
     } catch (err) {
@@ -63,7 +67,7 @@ export function AccountAccessForm({ mode, targets, onDone, onCancel }: Props) {
     >
       <p className="text-sm text-neutral-800">
         {disabling
-          ? <>Disable <strong>{who}</strong>? They are signed out everywhere now and can't sign in, claim rewards or receive certificates until enabled again. Nothing is deleted and their roles are kept.</>
+          ? <>Disable <strong>{who}</strong>? They are signed out everywhere (now, or on the start date) and can't sign in, claim rewards or receive certificates until enabled again. Nothing is deleted and their roles are kept.</>
           : <>Enable <strong>{who}</strong>? They can sign in again with the same roles as before.</>}
       </p>
       {targets.length > 1 && (
@@ -86,13 +90,31 @@ export function AccountAccessForm({ mode, targets, onDone, onCancel }: Props) {
       </div>
       {disabling && (
         <div>
+          <label htmlFor="account-access-from" className="block text-sm font-medium text-neutral-700 mb-1">
+            Start date (optional)
+          </label>
+          <input
+            id="account-access-from"
+            type="date"
+            min={tomorrow()}
+            value={startDate}
+            onChange={e => setStartDate(e.target.value)}
+            className="border border-neutral-300 rounded-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-accent-teal"
+          />
+          <p className="mt-1 text-xs text-neutral-600">
+            Leave empty to disable now. With a date, the account keeps working until the start of that day.
+          </p>
+        </div>
+      )}
+      {disabling && (
+        <div>
           <label htmlFor="account-access-until" className="block text-sm font-medium text-neutral-700 mb-1">
             Return date (optional)
           </label>
           <input
             id="account-access-until"
             type="date"
-            min={tomorrow()}
+            min={startDate || tomorrow()}
             value={returnDate}
             onChange={e => setReturnDate(e.target.value)}
             className="border border-neutral-300 rounded-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-accent-teal"

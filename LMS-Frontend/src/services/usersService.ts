@@ -15,7 +15,9 @@ export interface UserDirectoryItem extends RolePresentation {
   /** Account above your level: email masked, higher roles shown as one "Higher access" badge. */
   restricted?: boolean;
   /** Admin directory only. 'disabled' while an administrator has switched the account off. */
-  accountStatus?: 'active' | 'disabled';
+  accountStatus?: 'active' | 'disabled' | 'scheduled';
+  /** Start of a booked disable (scheduled only). */
+  disabledFrom?: string | null;
   /** ISO time the account comes back on by itself, or null. */
   disabledUntil?: string | null;
   disabledReason?: string | null;
@@ -28,7 +30,7 @@ interface UsersResponse {
   canManageAccess?: boolean;
 }
 
-export type AccountChangeOutcome = 'disabled' | 'updated' | 'enabled' | 'already_active' | 'refused' | 'not_found';
+export type AccountChangeOutcome = 'disabled' | 'scheduled' | 'updated' | 'enabled' | 'already_active' | 'refused' | 'not_found';
 export interface AccountChangeResult { userId: string; name: string | null; outcome: AccountChangeOutcome; message?: string }
 export interface AccountChangeSummary { results: AccountChangeResult[]; changed: number; refused: number }
 
@@ -48,8 +50,8 @@ export const usersService = {
   },
 
   /** POST /users/disable. Revokes their sessions now; roles are kept. `until` is an optional ISO return date. */
-  async disableUsers(userIds: string[], reason: string, until?: string | null): Promise<AccountChangeSummary> {
-    const response = await api.post<ApiResponse<AccountChangeSummary>>('/users/disable', { userIds, reason, ...(until ? { until } : {}) });
+  async disableUsers(userIds: string[], reason: string, until?: string | null, from?: string | null): Promise<AccountChangeSummary> {
+    const response = await api.post<ApiResponse<AccountChangeSummary>>('/users/disable', { userIds, reason, ...(until ? { until } : {}), ...(from ? { from } : {}) });
     return assertApiSuccess(response, 'Could not disable those accounts.');
   },
 

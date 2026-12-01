@@ -423,8 +423,9 @@ export interface UserDirectoryItem {
   /** Roster profile membership; does not confer current learning access. */
   studentId?: string | null;
   courseCodes?: string[];
-  /** Admin directory only: 'disabled' while an administrator has switched the account off. */
-  accountStatus?: 'active' | 'disabled';
+  /** Admin directory only: 'disabled' while switched off; 'scheduled' when a disable is booked to start later. */
+  accountStatus?: 'active' | 'disabled' | 'scheduled';
+  disabledFrom?: string | null;
   disabledUntil?: string | null;
   disabledReason?: string | null;
   disabledAt?: string | null;
