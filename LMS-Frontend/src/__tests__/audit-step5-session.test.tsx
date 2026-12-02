@@ -11,14 +11,29 @@ const student:User={id:'student',name:'Learner',email:'student@example.invalid',
 const sponsor:User={...student,id:'sponsor',email:'sponsor@example.invalid',workspaces:['sponsor']};
 const response=(user:User)=>({data:{success:true,data:user}});
 let profileUpdate:(user:User)=>void;
+let lastLogout:string|null|undefined;
 function Probe(){const auth=useAuth();profileUpdate=auth.updateUser;return <>
   <p>{auth.isLoading?'Loading':auth.user?.email||'Signed out'}</p>
   <button onClick={()=>auth.login('sponsor@example.invalid','password')}>Login</button>
-  <button onClick={()=>auth.logout()}>Logout</button>
+  <button onClick={()=>{void auth.logout().then(next=>{lastLogout=next;});}}>Logout</button>
 </>;}
 beforeEach(()=>{vi.clearAllMocks();localStorage.setItem('lms_session_marker','saved-token');mocks.get.mockResolvedValue(response(student));mocks.post.mockResolvedValue({data:{success:true,data:{user:sponsor,token:'new-token'}}});});
 
 describe('A14 browser session recovery',()=>{
+  it('sign-out returns AmmaWallet sign-out only when the API sends an https address',async()=>{
+    render(<AuthProvider><Probe/></AuthProvider>);await waitFor(()=>expect(screen.getByText(student.email)).toBeInTheDocument());
+    mocks.post.mockResolvedValueOnce({data:{success:true,data:{ammaLogoutUrl:'https://wallet.example.invalid/oauth/logout?post_logout_redirect_uri=x'}}});
+    await act(async()=>fireEvent.click(screen.getByText('Logout')));
+    await waitFor(()=>expect(lastLogout).toBe('https://wallet.example.invalid/oauth/logout?post_logout_redirect_uri=x'));
+    expect(screen.getByText('Signed out')).toBeInTheDocument();
+  });
+  it('sign-out ignores a non-https AmmaWallet address',async()=>{
+    render(<AuthProvider><Probe/></AuthProvider>);await waitFor(()=>expect(screen.getByText(student.email)).toBeInTheDocument());
+    lastLogout=undefined;
+    mocks.post.mockResolvedValueOnce({data:{success:true,data:{ammaLogoutUrl:'javascript:alert(1)'}}});
+    await act(async()=>fireEvent.click(screen.getByText('Logout')));
+    await waitFor(()=>expect(lastLogout).toBeNull());
+  });
   it.each([new ApiRequestError({status:503,message:'Unavailable'}),new ApiRequestError({message:'Timeout'}),new Error('Network disconnected')])('retains a saved token during startup failure: %s',async(error)=>{
     mocks.get.mockRejectedValueOnce(error);render(<AuthProvider><Probe/></AuthProvider>);
     await waitFor(()=>expect(screen.getByText('Reconnect to your account')).toBeInTheDocument());

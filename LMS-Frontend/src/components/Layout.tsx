@@ -85,9 +85,10 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     return () => clearInterval(id);
   }, [refreshUnread, location.pathname]);
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
+  const handleLogout = async () => {
+    const ammaLogoutUrl = await logout();
+    if (ammaLogoutUrl) window.location.assign(ammaLogoutUrl);
+    else navigate('/login');
   };
 
   /** Dashboard paths are prefixes of every other app route — only exact match for those. */

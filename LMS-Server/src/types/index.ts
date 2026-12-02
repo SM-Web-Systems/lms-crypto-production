@@ -153,6 +153,8 @@ export interface JWTPayload {
   /** Compared with users.authorization_version on every authenticated request. */
   authorizationVersion?: number;
   studentId?: string;
+  /** Set on web sessions that started with AmmaWallet SSO; sign-out then also offers AmmaWallet's sign-out. */
+  sso?: 'amma';
   // Standard JWT claim set automatically by jsonwebtoken
   iat?: number;
   exp?: number;

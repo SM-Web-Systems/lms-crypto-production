@@ -328,10 +328,30 @@ export async function logout(req: AuthRequest, res: Response): Promise<void> {
     VALUES (?,?,?,?,datetime('now')) ON CONFLICT(token_hash) DO UPDATE SET revoked_at = datetime('now')`,
     [uuidv4(),req.user!.userId,hashToken(token),expiresAt]);
   clearSessionCookie(res);
+  const ammaLogoutUrl = req.user!.sso === 'amma' ? ammaSignOutUrl() : null;
   res.json({
     success: true,
     message: "Logged out successfully",
+    ...(ammaLogoutUrl ? { data: { ammaLogoutUrl } } : {}),
   });
+}
+
+/**
+ * AmmaWallet's sign-out page for SSO partners (no client_id), returning to the LMS sign-in page.
+ * Off unless AMMA_SSO_LOGOUT=true: it needs AmmaWallet's /oauth/logout to accept SSO partners.
+ */
+export function ammaSignOutUrl(): string | null {
+  if (process.env.AMMA_SSO_LOGOUT !== 'true') return null;
+  const base = (process.env.AMMA_WALLET_URL || '').replace(/\/$/, '');
+  const frontendUrl = (process.env.FRONTEND_URL || 'https://lms.smwebsystems.com').replace(/\/$/, '');
+  try {
+    const url = new URL(`${base}/oauth/logout`);
+    if (url.protocol !== 'https:' && process.env.NODE_ENV === 'production') return null;
+    url.search = new URLSearchParams({ post_logout_redirect_uri: `${frontendUrl}/login?signed_out=1` }).toString();
+    return url.toString();
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -754,8 +774,8 @@ export async function ammaCallback(
       return void res.redirect(302,createMobileHandoff(userId,version,mobile));
     }
 
-    // 4. Issue LMS session JWT
-    const token = generateToken({ userId, email, role, roles: getUserRoles(userId), studentId }, req);
+    // 4. Issue LMS session JWT (marked as an AmmaWallet session so sign-out can end that one too)
+    const token = generateToken({ userId, email, role, roles: getUserRoles(userId), studentId, sso: 'amma' }, req);
 
     recordLoginHistory(userId, req, 'sso');
 

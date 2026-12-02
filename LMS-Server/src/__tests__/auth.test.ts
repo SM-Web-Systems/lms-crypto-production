@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { generateToken } from '../config/jwt.js';
 import request from 'supertest';
 import app from '../app.js';
 import { seedTestData, TEST_PASSWORD, type TestIds } from './helpers/seed.js';
@@ -110,5 +111,44 @@ describe('POST /api/v1/auth/logout', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
+    expect(res.body.data?.ammaLogoutUrl).toBeUndefined();
+  });
+
+  describe('AmmaWallet sign-out after an SSO sign-in', () => {
+    const saved = { flag: process.env.AMMA_SSO_LOGOUT, wallet: process.env.AMMA_WALLET_URL, front: process.env.FRONTEND_URL };
+    afterEach(() => {
+      for (const [k, v] of [['AMMA_SSO_LOGOUT', saved.flag], ['AMMA_WALLET_URL', saved.wallet], ['FRONTEND_URL', saved.front]] as const) {
+        if (v === undefined) delete process.env[k]; else process.env[k] = v;
+      }
+    });
+    const ssoToken = () => generateToken({ userId: ids.studentUserId, email: 'student@test.com', role: 'student', studentId: ids.studentId, sso: 'amma' });
+
+    it('returns AmmaWallet sign-out address when switched on', async () => {
+      process.env.AMMA_SSO_LOGOUT = 'true';
+      process.env.AMMA_WALLET_URL = 'https://wallet.example.invalid/';
+      process.env.FRONTEND_URL = 'https://lms.example.invalid';
+      const res = await request(app).post('/api/v1/auth/logout').set('Authorization', `Bearer ${ssoToken()}`);
+      expect(res.status).toBe(200);
+      const url = new URL(res.body.data.ammaLogoutUrl);
+      expect(url.origin + url.pathname).toBe('https://wallet.example.invalid/oauth/logout');
+      expect(url.searchParams.get('post_logout_redirect_uri')).toBe('https://lms.example.invalid/login?signed_out=1');
+      expect(url.searchParams.get('client_id')).toBeNull();
+    });
+
+    it('returns nothing when switched off', async () => {
+      delete process.env.AMMA_SSO_LOGOUT;
+      process.env.AMMA_WALLET_URL = 'https://wallet.example.invalid';
+      const res = await request(app).post('/api/v1/auth/logout').set('Authorization', `Bearer ${ssoToken()}`);
+      expect(res.status).toBe(200);
+      expect(res.body.data?.ammaLogoutUrl).toBeUndefined();
+    });
+
+    it('returns nothing for a password sign-in', async () => {
+      process.env.AMMA_SSO_LOGOUT = 'true';
+      process.env.AMMA_WALLET_URL = 'https://wallet.example.invalid';
+      const token = makeToken({ userId: ids.adminId, email: 'admin@test.com', role: 'admin' });
+      const res = await request(app).post('/api/v1/auth/logout').set('Authorization', `Bearer ${token}`);
+      expect(res.body.data?.ammaLogoutUrl).toBeUndefined();
+    });
   });
 });
