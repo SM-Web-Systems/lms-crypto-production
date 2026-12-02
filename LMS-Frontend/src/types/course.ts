@@ -111,6 +111,20 @@ export interface Course {
   sponsorLabel?: string;
   /** draft | submitted | approved | rejected | published. Only sent to course staff (access=manage). */
   approvalStatus?: CourseApprovalStatus;
+  /** Why an administrator sent the course back. */
+  approvalNote?: string;
+  /** Archived (suspended or replaced): takes no new learners; learners who have it keep it. */
+  archived?: boolean;
+  /** Archived in suspended mode: also hidden from the learners who have it. Only on staff lists. */
+  suspended?: boolean;
+  /** When it was archived (UTC, "YYYY-MM-DD HH:MM:SS"). */
+  archivedAt?: string;
+  /** Why it was archived. Only sent to course staff. */
+  archiveReason?: string;
+  /** Who archived it. Only sent to course staff. */
+  archivedByName?: string;
+  /** The newer version of this course, when there is one. */
+  replacedBy?: { id: string; title: string };
 }
 
 export type CourseApprovalStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'published';

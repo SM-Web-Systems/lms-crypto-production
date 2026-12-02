@@ -25,6 +25,7 @@ import {
   rejectMaterial,
 } from '../controllers/coursesController.js';
 import { getCourseSubmissions } from '../controllers/submissionsController.js';
+import { archiveCourseHandler, restoreCourseHandler } from '../controllers/courseArchiveController.js';
 import { authenticate } from '../middleware/auth.js';
 import { requirePermission, requireCourseScope, requireCourseManagementScope } from '../middleware/rbac.js';
 import { uploadZip } from '../utils/fileUpload.js';
@@ -202,6 +203,53 @@ router.delete('/:id/lecturers/:lecturerUserId', requirePermission('user.manage')
  *       200: { description: Course data }
  *       404: { description: Course not found }
  */
+/**
+ * @openapi
+ * /courses/{id}/archive:
+ *   post:
+ *     tags: [Courses]
+ *     summary: Archive a course (suspended or replaced by a newer version)
+ *     description: >
+ *       The course stops showing in course pickers and takes no new learners. Learners who already
+ *       have it keep it; certificates, payments, rewards and public certificate pages keep the course
+ *       and its name. Calling it again on an archived course updates the reason and newer course.
+ *       Audited as course.archived / course.suspended / course.archive_updated.
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               reason: { type: string, maxLength: 500 }
+ *               replacedByCourseId: { type: string, description: The newer version of this course }
+ *               mode: { type: string, enum: [archived, suspended], description: "suspended also hides the course from the learners who have it" }
+ *               grantReplacement: { type: boolean, description: Give everyone who has this course the newer course too }
+ *     responses:
+ *       200: { description: Archive details }
+ *       403: { description: Requires course.delete within the administrator's course scope }
+ *       404: { description: Course not found }
+ * /courses/{id}/restore:
+ *   post:
+ *     tags: [Courses]
+ *     summary: Restore an archived course
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200: { description: Course restored }
+ *       409: { description: Course is not archived }
+ */
+router.post('/:id/archive', requirePermission('course.delete'), requireCourseManagementScope, archiveCourseHandler);
+router.post('/:id/restore', requirePermission('course.delete'), requireCourseManagementScope, restoreCourseHandler);
 // Phase D: Course approval workflow (must be before /:id catch-all)
 router.post('/:id/submit-for-approval', requirePermission('course.manage'), requireCourseManagementScope, submitForApproval);
 router.post('/:id/approve', requirePermission('course.approve'), requireCourseManagementScope, approveCourse);

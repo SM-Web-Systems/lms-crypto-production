@@ -146,7 +146,7 @@ export default function InlineQuizTaker({ quizId }: InlineQuizTakerProps) {
         <p className="text-sm text-red-600">{errorMsg}</p>
         <button
           onClick={handleRetry}
-          className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-600 transition-colors"
+          className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 transition-colors"
         >
           Try again
         </button>
@@ -175,7 +175,7 @@ export default function InlineQuizTaker({ quizId }: InlineQuizTakerProps) {
             <p className="text-sm text-neutral-500">{questions.length} question{questions.length !== 1 ? 's' : ''}</p>
             <button
               onClick={() => { setQi(0); setStep('taking'); }}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-500 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-amber-600 transition-colors min-w-[200px]"
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-amber-700 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-amber-600 transition-colors min-w-[200px]"
             >
               Begin
             </button>
@@ -246,7 +246,7 @@ export default function InlineQuizTaker({ quizId }: InlineQuizTakerProps) {
 
         <button
           onClick={handleRetake}
-          className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-600 transition-colors"
+          className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 transition-colors"
         >
           Retake
         </button>
@@ -314,7 +314,7 @@ export default function InlineQuizTaker({ quizId }: InlineQuizTakerProps) {
           <button
             onClick={() => setShowConfirm(true)}
             disabled={!allAnswered}
-            className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
             Submit
           </button>
@@ -349,7 +349,7 @@ export default function InlineQuizTaker({ quizId }: InlineQuizTakerProps) {
               </button>
               <button
                 onClick={handleSubmit}
-                className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-600 transition-colors"
+                className="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800 transition-colors"
               >
                 Confirm Submit
               </button>

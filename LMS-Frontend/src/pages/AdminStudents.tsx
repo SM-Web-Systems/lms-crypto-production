@@ -12,6 +12,8 @@ import { UserPlus, Edit, Trash2, Mail, BookOpen, Loader2, KeyRound, Upload, Down
 import { Student, CreateStudentData, UpdateStudentData } from '../types/api';
 import { getErrorMessage } from '../utils/apiError';
 import { useListParams } from '../hooks/useListParams';
+import { useConfirmAction } from '../hooks/useConfirmAction';
+import { usePageNotice } from '../hooks/usePageNotice';
 import { Pagination, SearchInput, SkeletonRows } from '../components/Pagination';
 
 const WALLET_FILTERS = ['linked', 'none', 'existing_account'] as const;
@@ -54,6 +56,8 @@ function parseCSV(text: string): CreateStudentData[] {
 // ─── Component ───────────────────────────────────────────────────────────────
 
 const AdminStudents: React.FC = () => {
+  const { ask, dialog } = useConfirmAction();
+  const { showSuccess, banner } = usePageNotice();
   const {
     students,
     studentsPagination,
@@ -105,7 +109,7 @@ const AdminStudents: React.FC = () => {
   const csvInputRef = useRef<HTMLInputElement>(null);
 
   const courseCodesWithTitles = useMemo(
-    () => courses.filter((c) => c.courseCode).map((c) => ({ code: c.courseCode!, title: c.title })),
+    () => courses.filter((c) => c.courseCode).map((c) => ({ code: c.courseCode!, title: c.title, archived: !!c.archived })),
     [courses]
   );
 
@@ -193,14 +197,13 @@ const AdminStudents: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
-    if (window.confirm('Delete this student? All their submissions will also be deleted.')) {
-      try {
-        await deleteStudent(id);
-        void loadStudents();
-      } catch (error) {
-        alert(getErrorMessage(error, 'Could not delete the student.'));
-      }
-    }
+    const done = await ask({
+      title: 'Delete this student?',
+      description: 'All their submissions will also be deleted. This cannot be undone.',
+      confirmLabel: 'Delete student',
+      action: async () => { await deleteStudent(id); },
+    });
+    if (done) { void loadStudents(); showSuccess('Student deleted.'); }
   };
 
   // ── CSV import handlers ───────────────────────────────────────────────────
@@ -252,6 +255,8 @@ const AdminStudents: React.FC = () => {
 
   return (
     <div>
+      {banner}
+      {dialog}
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-3 mb-8">
         <div>
@@ -434,11 +439,13 @@ const AdminStudents: React.FC = () => {
               <p className="text-sm text-gray-500 italic">No courses with codes yet.</p>
             ) : (
               <div className="space-y-2 max-h-48 overflow-y-auto border border-gray-200 rounded-lg p-3 bg-gray-50">
-                {courseCodesWithTitles.map(({ code, title }) => (
+                {/* An archived course takes no new learners: it is listed only for a student who already has it, so it can be removed. */}
+                {courseCodesWithTitles.filter(({ code, archived }) => !archived || selectedCourseCodes.includes(code)).map(({ code, title, archived }) => (
                   <label key={code} className="flex items-center gap-2 cursor-pointer">
                     <input type="checkbox" checked={selectedCourseCodes.includes(code)} onChange={() => setSelectedCourseCodes((prev) => prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code])} className="rounded border-gray-300 text-primary-600" />
                     <span className="font-medium text-gray-800 text-sm">{code}</span>
                     <span className="text-gray-500 text-sm">— {title}</span>
+                    {archived && <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-neutral-200 text-neutral-700">Archived</span>}
                   </label>
                 ))}
               </div>

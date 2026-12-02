@@ -215,4 +215,48 @@ router.get(
   },
 );
 
+// GET /admin/audit-log — F6: who changed whose roles and permissions, newest first.
+// Only role and permission actions (rbac.*) and course archive actions (course.*) are returned; names are resolved server-side so the
+// screen never shows bare ids. Paged: ?page=1&limit=50 (max 100), optional ?action=rbac.role_assigned.
+router.get(
+  '/audit-log',
+  diagLimiter,
+  authenticate,
+  requirePermission('system.view_audit_log'),
+  (req: AuthRequest, res: Response): void => {
+    const page = Math.max(1, Number.parseInt(String(req.query.page ?? '1'), 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(String(req.query.limit ?? '50'), 10) || 50));
+    const action = typeof req.query.action === 'string' && /^(rbac|course)\.[a-z_]+$/.test(req.query.action) ? req.query.action : null;
+    const where = action ? 'WHERE a.action = ?' : "WHERE (a.action LIKE 'rbac.%' OR a.action LIKE 'course.%')";
+    const params = action ? [action] : [];
+    const total = (db.prepare(`SELECT COUNT(*) AS n FROM audit_log a ${where}`).get(...params) as { n: number }).n;
+    const rows = db.prepare(
+      `SELECT a.id, a.action, a.actor_id, a.target_id, a.details, a.created_at,
+              (SELECT u.name FROM users u WHERE u.id = a.actor_id) AS actor_name,
+              COALESCE((SELECT u.name FROM users u WHERE u.id = a.target_id),
+                       (SELECT r.name FROM roles r WHERE r.id = a.target_id),
+                       (SELECT c.title FROM courses c WHERE c.id = a.target_id)) AS target_name
+         FROM audit_log a ${where}
+        ORDER BY a.id DESC LIMIT ? OFFSET ?`,
+    ).all(...params, limit, (page - 1) * limit) as Array<{
+      id: number; action: string; actor_id: string; target_id: string | null; details: string | null;
+      created_at: string; actor_name: string | null; target_name: string | null;
+    }>;
+    res.json({
+      success: true,
+      data: {
+        entries: rows.map((r) => ({
+          id: r.id,
+          action: r.action,
+          actorName: r.actor_name ?? (r.actor_id === 'trusted-console' ? 'Server console' : r.actor_id === 'system:return-date' ? 'LMS (return date reached)' : 'Unknown user'),
+          targetName: r.target_name ?? null,
+          details: r.details,
+          createdAt: r.created_at,
+        })),
+        pagination: { page, limit, total },
+      },
+    });
+  },
+);
+
 export default router;

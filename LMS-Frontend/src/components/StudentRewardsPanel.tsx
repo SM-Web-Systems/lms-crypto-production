@@ -17,7 +17,7 @@ import { rememberClaim, walletClaimNavigation, walletClaimUrl } from '../utils/r
 /** What really happened to each claim. Only 'paid' says the reward reached the wallet. */
 const CLAIM_PAYOUT: Record<MyRewardClaim['payout'], { label: string; tone: string; note?: string }> = {
   paid: { label: 'Paid to wallet', tone: 'bg-green-100 text-green-800' },
-  submitted: { label: 'Sending', tone: 'bg-blue-100 text-blue-800', note: 'The payment is on its way. Refresh in a minute.' },
+  submitted: { label: 'Sending', tone: 'bg-blue-100 text-blue-800', note: 'The payment is on its way. Check again in a minute; if it did not go through you can try again.' },
   failed: { label: 'Payment failed', tone: 'bg-red-100 text-red-800', note: 'The network did not accept the payment. Nothing was sent; try again.' },
   not_sent: { label: 'Not paid yet', tone: 'bg-amber-100 text-amber-900', note: 'Your claim is saved, but the payment has not been sent to your wallet.' },
 };
@@ -241,6 +241,10 @@ export const StudentRewardsPanel: React.FC = () => {
                     <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${p.tone}`} data-testid="claim-payout-status">{p.label}</span>
                     <span className="text-xs text-neutral-500">to {shortAddress(c.destination)}{c.verifiedAt ? ` · ${new Date(c.verifiedAt).toLocaleDateString()}` : ''}</span>
                     {p.note && <p className="basis-full text-xs text-neutral-600">{p.note}</p>}
+                    {c.status === 'verified' && c.payout === 'submitted' && (
+                      // Re-reads the list; the server settles a payment left unresolved past its time limit (paid, or failed so it can be retried).
+                      <Button variant="outline" size="sm" type="button" onClick={load} data-testid="claim-check-payment">Check payment</Button>
+                    )}
                     {canRetry && (
                       <Button variant="outline" size="sm" type="button" onClick={() => retry(c.claimId)} disabled={retrying === c.claimId}>
                         {retrying === c.claimId ? 'Trying…' : 'Try payment again'}

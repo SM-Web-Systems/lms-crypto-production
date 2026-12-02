@@ -22,8 +22,9 @@ export function searchCourseScope(userId: string, permissions: Set<string>, staf
     params.push(userId);
   }
   if (!staffOnly) {
+    // A suspended course is hidden from its learners (an archived one is not).
     scopes.push(`(c.course_code IN (SELECT course_code FROM user_course_codes WHERE user_id = ?)
-      AND c.approval_status IN ('approved', 'published'))`);
+      AND c.approval_status IN ('approved', 'published') AND COALESCE(c.archive_mode, '') <> 'suspended')`);
     params.push(userId);
     if (permissions.has('cohort.view_own')) {
       scopes.push('c.id IN (SELECT course_id FROM sponsor_cohorts WHERE sponsor_user_id = ?)');

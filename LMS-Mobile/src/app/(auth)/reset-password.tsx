@@ -38,7 +38,7 @@ export default function ResetPasswordScreen(){
     <Text>For LMS internal accounts only. AmmaWallet passwords are managed on AmmaWallet.</Text>
     <Link href="/(auth)/forgot-password" className="font-semibold text-accent-teal">Recover an AmmaWallet account instead</Link>
     {done ? <Text accessibilityLiveRegion="polite">Password updated. Sign in with your new password.</Text> : <>
-      <Input label="Reset link or token" accessibilityLabel="Reset link or token" value={link} onChangeText={setLink} autoCapitalize="none" autoCorrect={false} secureTextEntry/>
+      <Input label="Reset link or token" accessibilityLabel="Reset link or token" value={link} onChangeText={setLink} autoCapitalize="none" autoCorrect={false}/>
       <Input label="New password" accessibilityLabel="New password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" textContentType="newPassword"/>
       <Input label="Confirm new password" accessibilityLabel="Confirm new password" value={confirmation} onChangeText={setConfirmation} secureTextEntry autoCapitalize="none" textContentType="newPassword"/>
       <Button label={busy?'Updating…':'Update password'} onPress={submit} disabled={busy}/>

@@ -192,7 +192,12 @@
       "sections",
       "sponsor_label",
       "tenant_id",
-      "approval_status"
+      "approval_status",
+      "archived_at",
+      "archived_by",
+      "archive_reason",
+      "replaced_by_course_id",
+      "archive_mode"
     ],
     "data_exports": [
       "id",
@@ -736,6 +741,12 @@
       "legal_hold_reason",
       "legal_hold_placed_at",
       "legal_hold_review_date",
+      "account_status",
+      "disabled_at",
+      "disabled_by",
+      "disabled_reason",
+      "disabled_until",
+      "disabled_from",
       "created_at",
       "updated_at",
       "auth_provider",

@@ -24,6 +24,7 @@ import CertEligibilitySection from '../components/dashboard/CertEligibilitySecti
 import { StudentRewardsPanel } from '../components/StudentRewardsPanel';
 import { InvitationRequests } from '../components/InvitationRequests';
 import { getErrorMessage } from '../utils/apiError';
+import { SuspendedCoursesNote } from '../components/CourseArchive';
 
 const StudentDashboardContent: React.FC = () => {
   const { user } = useAuth();
@@ -301,6 +302,8 @@ const StudentDashboardContent: React.FC = () => {
     <div className="pb-10 space-y-8">
       {/* A teacher's invitation is waiting for the learner's answer; shown where they will see it. */}
       <InvitationRequests />
+      {/* A course of mine that was suspended is hidden from my list; say so, and name its newer version. */}
+      <SuspendedCoursesNote />
       {user && <StudentWalletStatusCard user={user} />}
 
       {user?.id && (

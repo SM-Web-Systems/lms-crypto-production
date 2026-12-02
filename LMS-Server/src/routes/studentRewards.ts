@@ -12,7 +12,7 @@ import type { AuthRequest } from '../types/index.js';
 import { query } from '../config/database.js';
 import { RewardError } from '../services/rewards/rewardErrors.js';
 import { cancelFailedClaim, claimableStroops, createRewardClaim, listRewardClaims, verifyRewardClaim, walletCoolingOffUntil } from '../services/rewards/rewardClaimService.js';
-import { payoutConfiguration, payoutStatus, payRewardClaim, perClaimCapStroops } from '../services/rewards/rewardPayoutService.js';
+import { payoutConfiguration, payoutStatus, payRewardClaim, perClaimCapStroops, resolveStalePayouts } from '../services/rewards/rewardPayoutService.js';
 import logger from '../utils/logger.js';
 
 const router = Router();
@@ -93,7 +93,13 @@ router.get('/students/me/reward-claims/balance', authenticate, claimHandler(req 
 /** Start a claim: returns a one-time challenge for the learner's wallet to sign. Nothing is paid. */
 router.post('/students/me/reward-claims', authenticate, claimHandler(req => createRewardClaim(req.user!.userId, req.body?.amountStroops)));
 /** My claims to my wallet, with whether each one was actually paid. */
-router.get('/students/me/reward-claims', authenticate, claimHandler(req => listRewardClaims(req.user!.userId)));
+router.get('/students/me/reward-claims', authenticate, async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  // A payout left unresolved past its time bound is settled first (read-only check on the network), so it is never shown as
+  // "Sending" for good. If the network cannot be reached the list is still shown, with the last known state.
+  try { await resolveStalePayouts(Date.now(), req.user!.userId); }
+  catch (err) { logger.warn({ module: 'reward-claims', err }, 'Could not check unresolved payouts before listing claims'); }
+  try { claimHandler(r => listRewardClaims(r.user!.userId))(req, res); } catch (err) { next(err); }
+});
 
 
 /**

@@ -236,6 +236,19 @@ describe('a refused payout is never shown as sent or released', () => {
     expect(screen.queryByRole('button', { name: /Try payment again/ })).toBeNull();
   });
 
+  it('a payment stuck on Sending has a Check payment button, which re-reads the list and then offers Retry (F38)', async () => {
+    const sending = { claimId: 'c-5', destination: 'GABCDEFGHIJKLMNOPQRSTUVWXYZ', amountStroops: 1000000, status: 'verified', verifiedAt: '2026-11-30T09:25:12Z', payout: 'submitted', txHash: 'ab', ledger: null };
+    svc.getClaimableBalance.mockResolvedValue('0');
+    svc.listMyClaims.mockResolvedValueOnce([sending]).mockResolvedValue([{ ...sending, payout: 'failed', txHash: null }]);
+    render(<StudentRewardsPanel />);
+    expect((await screen.findByTestId('claim-payout-status')).textContent).toBe('Sending');
+    expect(screen.queryByRole('button', { name: /Try payment again/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /Check payment/ }));
+    expect(await screen.findByRole('button', { name: /Try payment again/ })).toBeTruthy();
+    expect(screen.getByTestId('claim-payout-status').textContent).toBe('Payment failed');
+    expect(svc.retryPayout).not.toHaveBeenCalled();
+  });
+
   it('My Rewards shows a failed payments load as an error, never as no payments', async () => {
     svc.getClaimableBalance.mockResolvedValue('0');
     svc.getMyRewards.mockResolvedValue([]);

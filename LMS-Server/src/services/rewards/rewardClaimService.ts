@@ -5,6 +5,7 @@ import { db } from '../../config/database.js';
 import { RewardError } from './rewardErrors.js';
 import logger from '../../utils/logger.js';
 import { overCapMessage, perClaimCapStroops } from './rewardPayoutService.js';
+import { activeDisable, disabledMessage } from '../accountStatusService.js';
 
 /**
  * A reward only leaves the LMS after the learner proves they still control the Stellar key of the
@@ -125,7 +126,14 @@ export function overCommittedLearners(): { userId: string; shortfallStroops: num
     WHERE c.status = 'verified' GROUP BY c.user_id HAVING SUM(c.amount_stroops) > COALESCE(a.available_stroops, 0)`).all() as { userId: string; shortfallStroops: number }[];
 }
 
+/** Disabled accounts can't claim or be paid. Thrown before any claim row is written or changed. */
+export function assertClaimantActive(userId: string): void {
+  const disable = activeDisable(userId);
+  if (disable) throw new RewardError('ACCOUNT_DISABLED', disabledMessage(disable), 403);
+}
+
 export function createRewardClaim(userId: string, amount: unknown, now = Date.now()) {
+  assertClaimantActive(userId);
   if (typeof amount !== 'string' || !/^[1-9][0-9]{0,15}$/.test(amount) || !Number.isSafeInteger(Number(amount))) {
     throw new RewardError('INVALID_AMOUNT', 'Use a positive whole number of stroops.', 400);
   }
@@ -154,6 +162,7 @@ export function createRewardClaim(userId: string, amount: unknown, now = Date.no
 }
 
 export function verifyRewardClaim(userId: string, claimId: string, message: unknown, signature: unknown, now = Date.now()) {
+  assertClaimantActive(userId);
   if (typeof message !== 'string' || message.length > 1000 || typeof signature !== 'string' || !/^[A-Za-z0-9+/]{86}==$/.test(signature)) {
     throw new RewardError('INVALID_SIGNATURE', 'The signed challenge is missing or malformed.', 400);
   }

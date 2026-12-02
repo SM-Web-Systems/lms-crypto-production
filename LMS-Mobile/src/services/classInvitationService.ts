@@ -2,7 +2,7 @@ import api from '@/lib/api';
 import { assertApiSuccess } from '@/utils/apiError';
 import type { ApiResponse } from '@/types/api';
 
-export interface ClassInvitation { id: string; className: string; invitedBy: string; createdAt: string }
+export interface ClassInvitation { id: string; className: string; groupType?: 'class' | 'team' | 'cohort'; invitedBy: string; createdAt: string }
 
 /** A teacher's invitation to a class. The learner joins (and the teacher sees their progress) only after accepting. */
 export const classInvitationService = {

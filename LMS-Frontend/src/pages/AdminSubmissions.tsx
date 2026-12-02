@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import { Student, Submission } from '../types/api';
 import { useListParams } from '../hooks/useListParams';
+import { useConfirmAction } from '../hooks/useConfirmAction';
+import { usePageNotice } from '../hooks/usePageNotice';
 import { Pagination, SkeletonRows } from '../components/Pagination';
 import { SubmissionFilters } from '../components/SubmissionFilters';
 import { useSubmissionCounts, SUBMISSION_STATUSES } from '../context/useSubmissionCounts';
@@ -139,6 +141,8 @@ async function fetchAllStudents() {
 }
 
 const AdminSubmissions: React.FC = () => {
+  const { ask, dialog } = useConfirmAction();
+  const { showError, showSuccess, banner } = usePageNotice();
   const { user } = useAuth();
   const {
     submissions, submissionsPagination, submissionsLoading, submissionsError,
@@ -275,14 +279,18 @@ const AdminSubmissions: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm('Delete this submission?')) return;
-    try { await deleteSubmission(id); refresh(); }
-    catch (err) { alert(getErrorMessage(err, 'Could not delete.')); }
+    const done = await ask({
+      title: 'Delete this submission?',
+      description: 'The learner will no longer see it. This cannot be undone.',
+      confirmLabel: 'Delete submission',
+      action: async () => { await deleteSubmission(id); },
+    });
+    if (done) { refresh(); showSuccess('Submission deleted.'); }
   };
 
   const handleDownload = async (id: string) => {
     try { await downloadSubmission(id); }
-    catch (err) { alert(getErrorMessage(err, 'Could not download.')); }
+    catch (err) { showError(err, 'Could not download.'); }
   };
 
   if (coursesLoading) {
@@ -310,6 +318,8 @@ const AdminSubmissions: React.FC = () => {
 
   return (
     <div>
+      {banner}
+      {dialog}
       <div className="mb-6">
         <h1 className="text-3xl font-bold text-gray-900">Submission Review</h1>
         <p className="text-gray-600 mt-1">Browse by course, then select a member to see what they've submitted</p>

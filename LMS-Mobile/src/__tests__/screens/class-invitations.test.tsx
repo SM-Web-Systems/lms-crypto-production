@@ -14,7 +14,7 @@ describe('class invitations on the dashboard', () => {
     svc.mine.mockResolvedValue([]);
     render(<ClassInvitationsCard />);
     await waitFor(() => expect(svc.mine).toHaveBeenCalled());
-    expect(screen.queryByText('Class invitations')).toBeNull();
+    expect(screen.queryByText('Invitations')).toBeNull();
   });
 
   it('joins a class and refreshes the list', async () => {
@@ -25,6 +25,13 @@ describe('class invitations on the dashboard', () => {
     fireEvent.press(screen.getByText('Join'));
     await waitFor(() => expect(svc.respond).toHaveBeenCalledWith('i-1', true));
     await waitFor(() => expect(screen.queryByText(/Maths/)).toBeNull());
+  });
+
+  it('says sponsored cohort and that joining enrols the learner', async () => {
+    svc.mine.mockResolvedValue([{ ...invitation, className: 'Pilot', groupType: 'cohort', invitedBy: 'Sponsor A' }]);
+    render(<ClassInvitationsCard />);
+    expect(await screen.findByText(/invited you to the sponsored cohort Pilot/)).toBeTruthy();
+    expect(screen.getByText(/enrols you in its course/)).toBeTruthy();
   });
 
   it('declines when asked', async () => {

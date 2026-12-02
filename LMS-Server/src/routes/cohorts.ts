@@ -10,6 +10,7 @@ import { ErrorCodes } from '../types/index.js';
 import { isAdminTier } from '../services/administratorPolicy.js';
 import { sponsorCourseOptions } from '../services/sponsorPortalService.js';
 import { queryOne } from '../config/database.js';
+import { ARCHIVED_COURSE_MESSAGE, isCourseArchived } from '../services/courseArchiveService.js';
 import { createNotification } from '../services/notificationService.js';
 import { sponsorInviteToCohort, listCohortInvitations, cancelCohortInvitation } from '../services/cohortInvitationService.js';
 import {
@@ -29,6 +30,16 @@ import {
 } from '../services/cohortService.js';
 
 const router = Router();
+
+/** A cohort whose course is archived takes no new members or invitations (existing members keep the course). */
+function refuseArchivedCohortCourse(cohortId: string, res: Response): boolean {
+  const archived = queryOne<{ archived_at: string | null }>(
+    'SELECT c.archived_at FROM sponsor_cohorts sc JOIN courses c ON c.id = sc.course_id WHERE sc.id = ?', [cohortId],
+  );
+  if (!archived?.archived_at) return false;
+  res.status(409).json({ success: false, error: { code: ErrorCodes.COURSE_ARCHIVED, message: ARCHIVED_COURSE_MESSAGE } });
+  return true;
+}
 
 /**
  * Verify cohort ownership for sponsor-tier users.
@@ -113,6 +124,11 @@ router.post('/admin/cohorts', authenticate, requirePermission('cohort.manage'), 
     return;
   }
 
+  // An archived course (suspended or replaced) takes no new cohorts.
+  if (typeof courseId === 'string' && isCourseArchived(courseId)) {
+    res.status(409).json({ success: false, error: { code: ErrorCodes.COURSE_ARCHIVED, message: ARCHIVED_COURSE_MESSAGE } });
+    return;
+  }
   if (!isAdminTier(req) && !sponsorCourseOptions(req.user!.userId).some(c => c.id === courseId)) {
     res.status(403).json({success:false,error:{code:ErrorCodes.FORBIDDEN,message:'Course is not available for sponsorship'}});return;
   }
@@ -288,6 +304,7 @@ router.post('/admin/cohorts/:cohortId/members', authenticate, requirePermission(
     res.status(400).json({ success: false, error: { code: ErrorCodes.VALIDATION_ERROR, message: 'userIds array is required' } });
     return;
   }
+  if (refuseArchivedCohortCourse(req.params.cohortId, res)) return;
   try {
     const result = addMembers(req.params.cohortId, userIds);
     res.json({ success: true, data: result });
@@ -638,6 +655,8 @@ router.get('/admin/cohorts/:cohortId/status-log', authenticate, requirePermissio
  */
 // F7: a sponsor (not an administrator) invites learners to their own cohort; learners join only after accepting.
 router.post('/admin/cohorts/:cohortId/invite', authenticate, requirePermission('cohort.manage'), (req: AuthRequest, res: Response, next: NextFunction): void => {
+  // Applies to the sponsor and the administrator invite alike.
+  if (refuseArchivedCohortCourse(req.params.cohortId, res)) return;
   if (isAdminTier(req)) { next(); return; }
   const { emails } = req.body ?? {};
   if (!Array.isArray(emails) || emails.length === 0) {

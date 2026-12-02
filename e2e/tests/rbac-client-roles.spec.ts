@@ -37,6 +37,13 @@ for (const width of [320, 390, 768]) {
     await search.focus();
     await page.keyboard.press('Tab');
     await expect(page.getByRole('combobox', { name: 'Filter users by access' })).toBeFocused();
+    // Super admins can disable accounts: a status filter and selection checkboxes come next.
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('combobox', { name: 'Filter users by account status' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('checkbox', { name: 'Select all shown users' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('checkbox', { name: `Select ${name}`, exact: true })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(manage).toBeFocused();
     await page.keyboard.press('Enter');

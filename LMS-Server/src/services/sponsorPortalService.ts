@@ -9,9 +9,9 @@ export function sponsorCourseOptions(userId: string) {
     `
     SELECT c.id, c.title, COALESCE(cp.tiers_enabled, 'both') AS tiersEnabled FROM courses c
     LEFT JOIN course_pricing cp ON cp.course_id = c.id AND cp.is_active = 1
-    WHERE (c.approval_status IN ('approved','published') AND (c.tenant_id IS NULL OR c.tenant_id IN
+    WHERE c.archived_at IS NULL AND ((c.approval_status IN ('approved','published') AND (c.tenant_id IS NULL OR c.tenant_id IN
       (SELECT tenant_id FROM tenant_users WHERE user_id = ?)))
-      OR EXISTS (SELECT 1 FROM sponsor_cohorts sc WHERE sc.course_id = c.id AND sc.sponsor_user_id = ?)
+      OR EXISTS (SELECT 1 FROM sponsor_cohorts sc WHERE sc.course_id = c.id AND sc.sponsor_user_id = ?))
     ORDER BY c.title`,
     [userId, userId],
   );

@@ -3,9 +3,11 @@ import { db, query, queryOne, execute } from '../config/database.js';
 import { AuthRequest, UserDirectoryItem, ErrorCodes } from '../types/index.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { compatibleRoleSummary, compatibleRoleSummaries } from '../services/roleCompatibilityService.js';
-import { getUserPermissions } from '../middleware/rbac.js';
+import { getUserPermissions, hasPermission } from '../middleware/rbac.js';
+import { accountStatusSummaries } from '../services/accountStatusService.js';
 import { courseAccessScope } from '../services/courseAccessService.js';
 import { canSeeFullDirectory, lecturerLearnerScope, redactAboveViewer } from '../services/directoryVisibilityService.js';
+import { archivedCourseCodes } from '../services/courseArchiveService.js';
 
 function getUserCourseCodes(userId: string): string[] {
   const rows = query<{ course_code: string }>(
@@ -139,17 +141,24 @@ export async function getUsers(req: AuthRequest, res: Response, next: NextFuncti
     }
 
     const summaries=compatibleRoleSummaries(rows.map(row=>row.id));
+    // Account status is for the full (admin) directory only; lecturers never see it.
+    const statuses = full ? accountStatusSummaries(rows.map(row => row.id)) : null;
     const users: UserDirectoryItem[] = rows.map((r) => ({
       id: r.id,
       name: r.name,
       ...(full ? { email: r.email } : {}),
       ...summaries.get(r.id)!,
       courseCodes: codeMap.get(r.id) || [],
+      ...(statuses ? statuses.get(r.id)! : {}),
     }));
 
     res.json({
       success: true,
-      data: { users: redactAboveViewer(viewerId, users) },
+      data: {
+        users: redactAboveViewer(viewerId, users),
+        // Whether the Users page offers Disable / Enable (the API checks again on every change).
+        canManageAccess: full && hasPermission(viewerId, 'user.suspend'),
+      },
     });
   } catch (error) {
     next(error);
@@ -170,6 +179,18 @@ function validCourseCodes(courseCodes: unknown): string[] {
     }
   }
   return unique;
+}
+
+function refuseArchivedCodes(added: string[]): void {
+  const archived = archivedCourseCodes(added);
+  if (archived.length) {
+    throw new AppError(
+      `Course ${archived.join(', ')} is archived and does not take new learners`,
+      409,
+      ErrorCodes.COURSE_ARCHIVED,
+      archived.map((code) => ({ field: 'courseCodes', message: `${code} is archived` })),
+    );
+  }
 }
 
 export function getPendingCourseCodes(email: string): string[] {
@@ -204,6 +225,8 @@ export async function patchUser(req: AuthRequest, res: Response, next: NextFunct
         return;
       }
       const codes = validCourseCodes(courseCodes);
+      const pendingNow = new Set(getPendingCourseCodes(pendingStudent.email));
+      refuseArchivedCodes(codes.filter((code) => !pendingNow.has(code)));
       db.transaction(() => {
         execute('DELETE FROM pending_course_codes WHERE email = ? COLLATE NOCASE', [pendingStudent.email]);
         for (const code of codes) execute('INSERT INTO pending_course_codes (email, course_code) VALUES (?, ?)', [pendingStudent.email, code]);
@@ -222,6 +245,9 @@ export async function patchUser(req: AuthRequest, res: Response, next: NextFunct
     }
 
     const unique = validCourseCodes(courseCodes);
+    // Keeping an archived course a learner already has is fine; adding one is a new enrolment and is refused.
+    const current = new Set(getUserCourseCodes(targetUserId));
+    refuseArchivedCodes(unique.filter((code) => !current.has(code)));
 
     execute('DELETE FROM user_course_codes WHERE user_id = ?', [targetUserId]);
     for (const code of unique) {

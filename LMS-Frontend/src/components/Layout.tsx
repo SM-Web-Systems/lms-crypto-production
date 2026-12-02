@@ -24,6 +24,7 @@ import {
   GraduationCap,
   Gift,
   Shield,
+  History,
   Bell,
   ChevronDown,
 } from 'lucide-react';
@@ -56,6 +57,14 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     setMobileNavOpen(false);
     setUserMenuOpen(false);
   }, [location.pathname]);
+
+  // Escape closes the mobile drawer (WL-04).
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileNavOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [mobileNavOpen]);
 
   useEffect(() => {
     if (!userMenuOpen) return;
@@ -118,6 +127,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       { name: 'Platform credit', path: '/admin/platform-credit', icon: CreditCard },
       { name: 'Sponsor Portal', path: '/admin/sponsor', icon: Tag },
       { name: 'User Roles', path: '/admin/users', icon: Shield },
+      { name: 'Audit log', path: '/admin/audit-log', icon: History },
       { name: 'Forum', path: '/admin/forum', icon: MessageCircle },
       { name: 'Messages', path: '/admin/messages', icon: Mail },
       { name: 'Course members', path: '/admin/course-members', icon: UserCircle },
@@ -183,6 +193,12 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
 
   const navigation = (workspace ? navigationMap[workspace] ?? [] : []).filter(item => canAccessPath(user, item.path));
 
+  // Each page names its browser tab and history entry after the menu item it sits under (WL-14).
+  useEffect(() => {
+    const current = navigation.find((item) => isActive(item.path));
+    document.title = current ? `${current.name} · SM Web Systems LMS` : 'SM Web Systems LMS';
+  });
+
   return (
     <div className="min-h-screen bg-neutral-50 flex">
       {mobileNavOpen && (
@@ -193,6 +209,10 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           onClick={() => setMobileNavOpen(false)}
         />
       )}
+
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[60] focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg">
+        Skip to main content
+      </a>
 
       {/* App navigation rail */}
       <aside
@@ -235,6 +255,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
               <button
                 key={item.path}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => navigate(item.path)}
                 className={[
                   'w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-all duration-200',
@@ -309,7 +330,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         </header>
 
         {/* lg: clip sideways overflow instead of making <main> a scroll box, so sticky panels (Manage Roles) stick to the window. */}
-        <main className="flex-1 min-w-0 overflow-auto lg:overflow-visible lg:overflow-x-clip p-4 sm:p-6 lg:p-8">
+        <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 overflow-auto lg:overflow-visible lg:overflow-x-clip p-4 sm:p-6 lg:p-8">
           {workspace === 'student' &&
             user?.walletLinkingStatus === 'existing_account' &&
             !walletBannerDismissed && (

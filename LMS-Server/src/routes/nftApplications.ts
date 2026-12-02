@@ -19,6 +19,7 @@ import { canAccessCourse } from '../services/courseAccessService.js';
 import { requirePermission } from '../middleware/rbac.js';
 import { db, queryOne, query, execute } from '../config/database.js';
 import { mintCredential } from '../services/mintService.js';
+import { isAccountDisabled } from '../services/accountStatusService.js';
 import { getCourseProgress } from '../services/courseCompletionService.js';
 import { AuthRequest, ErrorCodes } from '../types/index.js';
 import { createNotification } from '../services/notificationService.js';
@@ -926,6 +927,15 @@ router.post(
       res.status(409).json({
         success: false,
         error: { code: 'ALREADY_MINTED', message: 'NFT already minted for this user and course' },
+      });
+      return;
+    }
+
+    // A switched-off account gets no certificate. Refused before anything is sent or recorded.
+    if (isAccountDisabled(app.user_id)) {
+      res.status(409).json({
+        success: false,
+        error: { code: ErrorCodes.ACCOUNT_DISABLED, message: "This learner's account is switched off, so no certificate can be minted to it. Re-enable the account on the Users page first.", applicationId: appId },
       });
       return;
     }

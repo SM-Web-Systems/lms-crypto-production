@@ -108,10 +108,11 @@ describe('LMS Landing — Course Content Sync', () => {
     expect(headerSignIn).toBeInTheDocument();
   });
 
-  it('COURSE-08: hero "Continue to Sign in" button links to /login', () => {
+  it('COURSE-08: every Sign in link on the page is called "Sign in" and goes to /login', () => {
     renderLanding();
-    const continueBtn = screen.getByRole('link', { name: /continue to sign in/i });
-    expect(continueBtn).toHaveAttribute('href', '/login');
+    const links = screen.getAllByRole('link', { name: /^sign in/i });
+    expect(links.length).toBeGreaterThan(2);
+    for (const l of links) expect(l).toHaveAttribute('href', '/login');
   });
 
   it('COURSE-09: course levels are displayed as badges', () => {

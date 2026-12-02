@@ -55,7 +55,7 @@ const SignUp: React.FC = () => {
             </a>
           </div>
 
-          <p className="text-xs text-gray-400">
+          <p className="text-xs text-gray-600">
             After creating your AmmaWallet account, return here and click
             &ldquo;Sign in with AmmaWallet&rdquo; to access the LMS.
           </p>

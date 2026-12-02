@@ -372,6 +372,20 @@ export interface Course {
   sponsorLabel?: string;
   /** draft | submitted | approved | rejected | published. Only in the course-staff (access=manage) list. */
   approvalStatus?: string;
+  /** Administrator's note when a course was sent back (only on the manage list). */
+  approvalNote?: string;
+  /** True when the course is archived (suspended or replaced): no new learners, existing ones keep it. */
+  archived?: boolean;
+  /** Archived in suspended mode: also hidden from the learners who have it. */
+  suspended?: boolean;
+  /** When it was archived (UTC). */
+  archivedAt?: string;
+  /** Why it was archived (only on the manage list). */
+  archiveReason?: string;
+  /** Who archived it (only on the manage list). */
+  archivedByName?: string;
+  /** The newer version of this course, when there is one. */
+  replacedBy?: { id: string; title: string };
 }
 
 // Messages API Types (BACKEND_UPDATE_REQUIREMENTS)
@@ -423,6 +437,12 @@ export interface UserDirectoryItem {
   /** Roster profile membership; does not confer current learning access. */
   studentId?: string | null;
   courseCodes?: string[];
+  /** Admin directory only: 'disabled' while switched off; 'scheduled' when a disable is booked to start later. */
+  accountStatus?: 'active' | 'disabled' | 'scheduled';
+  disabledFrom?: string | null;
+  disabledUntil?: string | null;
+  disabledReason?: string | null;
+  disabledAt?: string | null;
 }
 
 // Analytics Types
@@ -634,6 +654,9 @@ export const ErrorCodes = {
   COHORT_ALREADY_PAID: "COHORT_ALREADY_PAID",
   RATE_LIMITED:        "RATE_LIMITED",
   ALREADY_DELETED:     "ALREADY_DELETED",
+  ACCOUNT_DISABLED:    "ACCOUNT_DISABLED",
+  COURSE_ARCHIVED:     "COURSE_ARCHIVED",
+  COURSE_HAS_RECORDS:  "COURSE_HAS_RECORDS",
 } as const;
 
 // Extend Express Request with requestId for request tracing

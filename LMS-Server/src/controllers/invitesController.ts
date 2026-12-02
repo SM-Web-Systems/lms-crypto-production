@@ -5,6 +5,7 @@ import { AuthRequest, ErrorCodes } from '../types/index.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { sendEnrollmentEmail, sendCourseInviteEmail } from '../services/emailService.js';
 import logger from '../utils/logger.js';
+import { assertCourseOpenForEnrolment } from '../services/courseArchiveService.js';
 
 interface CourseRow { id: string; title: string; course_code: string | null }
 interface UserRow { id: string; name: string; email: string }
@@ -64,6 +65,7 @@ export async function bulkInvite(req: AuthRequest, res: Response, next: NextFunc
       [courseId]
     );
     if (!course) throw new AppError('Course not found', 404, ErrorCodes.NOT_FOUND);
+    assertCourseOpenForEnrolment(course.id);
 
     const rawEmails: unknown = req.body.emails;
     if (!Array.isArray(rawEmails) || rawEmails.length === 0) {
@@ -209,6 +211,8 @@ export async function acceptInvite(req: AuthRequest, res: Response, next: NextFu
 
     const course = queryOne<CourseRow>('SELECT id, title, course_code FROM courses WHERE id = ?', [invite.course_id]);
     if (!course) throw new AppError('Course not found', 404, ErrorCodes.NOT_FOUND);
+    // An invite sent before the course was archived no longer enrols anyone; it stays pending so a restore reopens it.
+    assertCourseOpenForEnrolment(course.id);
 
     // Enroll
     if (course.course_code) {

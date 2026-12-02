@@ -36,6 +36,13 @@ CREATE TABLE IF NOT EXISTS users (
   legal_hold_reason TEXT DEFAULT NULL,
   legal_hold_placed_at TEXT DEFAULT NULL,
   legal_hold_review_date TEXT DEFAULT NULL,
+  -- Account access (admin disable / re-enable; roles are kept while disabled)
+  account_status TEXT NOT NULL DEFAULT 'active' CHECK (account_status IN ('active', 'disabled')),
+  disabled_at TEXT DEFAULT NULL,
+  disabled_by TEXT DEFAULT NULL,
+  disabled_reason TEXT DEFAULT NULL,
+  disabled_until TEXT DEFAULT NULL,
+  disabled_from TEXT DEFAULT NULL,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now'))
 );
@@ -178,7 +185,13 @@ CREATE TABLE IF NOT EXISTS courses (
   sections TEXT NOT NULL DEFAULT '[]',
   sponsor_label TEXT,
   tenant_id TEXT REFERENCES tenants(id) ON DELETE SET NULL,
-  approval_status TEXT DEFAULT 'published'
+  approval_status TEXT DEFAULT 'published',
+  -- Course archive (suspended or replaced by a newer version; nothing is deleted)
+  archived_at TEXT DEFAULT NULL,
+  archived_by TEXT DEFAULT NULL,
+  archive_reason TEXT DEFAULT NULL,
+  replaced_by_course_id TEXT DEFAULT NULL,
+  archive_mode TEXT DEFAULT NULL CHECK (archive_mode IS NULL OR archive_mode IN ('archived', 'suspended'))
 );
 CREATE INDEX IF NOT EXISTS idx_courses_course_code ON courses(course_code);
 CREATE INDEX IF NOT EXISTS idx_courses_tenant ON courses(tenant_id);

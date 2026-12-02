@@ -13,6 +13,7 @@ import { Button } from '../components/Button';
 import { RewardDashboard } from '../components/RewardDashboard';
 import { ClassInvitePanel } from '../components/ClassInvitePanel';
 import { GroupMembersPanel } from '../components/GroupMembersPanel';
+import { GroupActions } from '../components/GroupActions';
 import {
   Users,
   RefreshCw,
@@ -184,7 +185,10 @@ const TeacherDashboard: React.FC = () => {
                       <CardContent className="py-4">
                         <p className="font-semibold text-neutral-900">{cls.name}</p>
                         <p className="text-xs text-neutral-500">{cls.studentCount} students</p>
-                        {section === 'classes' ? <><GroupMembersPanel kind="class" groupId={cls.id} /><ClassInvitePanel classId={cls.id} /></> : null}
+                        {section === 'classes' ? <>
+                          <GroupActions kind="class" name={cls.name} onRename={(n) => teacherService.updateClass(cls.id, n)} onDelete={() => teacherService.deleteClass(cls.id)} onChanged={() => void load()} />
+                          <GroupMembersPanel kind="class" groupId={cls.id} /><ClassInvitePanel classId={cls.id} />
+                        </> : null}
                       </CardContent>
                     </Card>
                   ))}
