@@ -5,7 +5,7 @@ import { getErrorMessage, ApiRequestError } from '../utils/apiError';
 import { authService } from '../services/authService';
 import { ammaWalletService } from '../services/ammaWalletService';
 import { setPushSession } from '../services/pushNotifications';
-import { lockOfflineSession, setOfflineSession } from '../services/offlineLearningNative';
+import { lockOfflineSession, offlineLearning, setOfflineSession } from '../services/offlineLearningNative';
 import { getStoredToken, setStoredToken, clearStoredToken } from '../lib/token';
 import { canStudy } from '../utils/authorization';
 import { currentSessionUser } from '../../../LMS-Frontend/src/utils/rolePresentation';
@@ -98,7 +98,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   useEffect(() => {
     if (!sessionError) return;
     const retry = setInterval(() => { if (AppState.currentState === 'active') void refresh(); }, 10_000);
-    return () => clearInterval(retry);
+    // Saved lessons changing (a sync or save reached the server) proves the connection is back: check now.
+    const unsubscribe = offlineLearning?.subscribe?.(() => { void refresh(); });
+    return () => { clearInterval(retry); unsubscribe?.(); };
   }, [sessionError, refresh]);
 
   const establish = useCallback(async (work: () => Promise<{token: string; user: User}>): Promise<User> => {

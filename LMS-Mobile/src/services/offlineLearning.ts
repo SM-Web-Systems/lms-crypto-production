@@ -244,7 +244,9 @@ export class OfflineLearning {
       }
       if (!prior && (await store.list()).length >= 8) throw new Error('Remove a saved course before adding another.');
       this.current(session);
-      await store.save({pack, deadline, pending: []}, prior?.pending.length ? expired : undefined);
+      // A fresh save replaces any earlier notice ("Offline access was withdrawn", "Saved course removed"):
+      // it described a course that is now saved again, so keeping it on screen would contradict the list.
+      await store.save({pack, deadline, pending: []}, prior?.pending.length ? expired : '');
       this.current(session);
     });
     this.publish();
@@ -342,6 +344,7 @@ export class OfflineLearning {
     const {courses} = await this.view();
     this.current(session);
     let firstFailure: {error: unknown} | undefined;
+    let rejected = false;
     for (const saved of courses) {
       this.current(session);
       const {course, leaseId, contentVersion} = saved.pack;
@@ -352,11 +355,13 @@ export class OfflineLearning {
         if (lease.leaseId !== leaseId || lease.contentVersion !== contentVersion) {
           throw new Error('The server returned a different offline lease.');
         }
+        // The server just confirmed this lease, so an earlier notice ("Offline access was withdrawn") is out of
+        // date; a rejection later in this sync writes its own notice again.
         const present = await this.update(session, saved, current => {
           const now = this.deps.now();
           const deadline = Math.min(current.deadline, this.deadline(lease, startedAt, now));
           return deadline > now ? {...current, deadline} : null;
-        }, expired);
+        }, expired, rejected ? undefined : '');
         if (!present) continue;
         for (const operation of saved.pending) {
           this.current(session);
@@ -372,7 +377,7 @@ export class OfflineLearning {
       } catch (error) {
         this.current(session);
         const notice = this.deps.rejection(error);
-        if (notice) await this.update(session, saved, () => null, notice);
+        if (notice) { rejected = true; await this.update(session, saved, () => null, notice); }
         else firstFailure ??= {error};
       }
     }
@@ -381,6 +386,7 @@ export class OfflineLearning {
 
   private async update(
     session: Session, saved: SavedCourse, change: (current: SavedCourse) => SavedCourse | null, notice = '',
+    keptNotice?: string,
   ) {
     const result = await this.serialize(async () => {
       const store = await this.store(session);
@@ -389,7 +395,7 @@ export class OfflineLearning {
       if (!store || !current || current.pack.leaseId !== saved.pack.leaseId) return undefined;
       const updated = change(current);
       this.current(session);
-      if (updated) await store.save(updated);
+      if (updated) await store.save(updated, keptNotice);
       else await store.discard(id, notice);
       this.current(session);
       return updated;

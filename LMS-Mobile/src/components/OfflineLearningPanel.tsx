@@ -12,6 +12,8 @@ import {Button} from './ui/Button';
 import {Card, CardTitle} from './ui/Card';
 import {LessonReading, isHtmlContent} from './LessonReading';
 
+const isConnectionError = (message: string) => /^Unable to reach the server|^The request took too long/.test(message);
+
 export function OfflineLearningPanel({courseId}: {courseId?: string}) {
   return supportsOfflineLearning ? <SavedLessons courseId={courseId} /> : null;
 }
@@ -34,6 +36,13 @@ function SavedLessons({courseId}: {courseId?: string}) {
     void offlineMedia.totalBytes().then(bytes => { if (active) setMediaBytes(bytes); }).catch(() => undefined);
     return () => { active = false; };
   }, [revision, mode]);
+
+  // A connection error from an earlier tap is out of date once saved lessons change (a background sync or
+  // save just reached the server), so clear it instead of leaving it under a list that synced fine.
+  useEffect(() => {
+    setActionError(current => current && isConnectionError(current) ? null : current);
+    setLoadingError(current => current && isConnectionError(current) ? null : current);
+  }, [revision]);
 
   useEffect(() => {
     if (!open) return;

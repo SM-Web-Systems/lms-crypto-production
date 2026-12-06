@@ -26,3 +26,8 @@ export function greetingForHour(h: number): string {
 export function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+/** "1 question", "2 questions", "0 questions". */
+export function questionCount(count: number): string {
+  return `${count} question${count === 1 ? '' : 's'}`;
+}

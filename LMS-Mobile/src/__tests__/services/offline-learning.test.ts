@@ -254,3 +254,31 @@ it('keeps the old queue on a failed replacement and clears it with a notice only
   });
   expect(f.submit).not.toHaveBeenCalled();
 });
+
+it('clears an earlier "access withdrawn" notice once the course is saved again', async () => {
+  const f = fixture();
+  const reader = f.create();
+  await reader.setSession('token', true);
+  await reader.download('course');
+  f.inspect.mockRejectedValueOnce('revoked');
+  await reader.sync();
+  expect(await reader.view()).toEqual({courses: [], notice: 'Access withdrawn.'});
+  await reader.download('course');
+  const {courses, notice} = await reader.view();
+  expect(courses).toHaveLength(1);
+  expect(notice).toBeFalsy();
+});
+
+it('clears an earlier notice once a sync confirms the saved course', async () => {
+  const f = fixture();
+  const reader = f.create();
+  await reader.setSession('token', true);
+  await reader.download('course');
+  f.inspect.mockRejectedValueOnce('revoked');
+  await reader.sync();
+  expect((await reader.view()).notice).toBe('Access withdrawn.');
+  // Saving again clears it, and a later successful sync leaves it cleared.
+  await reader.download('course');
+  await reader.sync();
+  expect((await reader.view()).notice).toBeFalsy();
+});

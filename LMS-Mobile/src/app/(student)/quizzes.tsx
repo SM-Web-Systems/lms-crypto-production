@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { QuizRewardNote } from '@/components/QuizRewardNote';
 import type { Quiz, QuizCompletion, QuizQuestion } from '@/types/quiz';
 import { getErrorMessage } from '@/utils/apiError';
+import { questionCount } from '@/utils/format';
 import { brand } from '@/theme/colors';
 
 type Step = 'list' | 'intro' | 'take' | 'result';
@@ -120,7 +121,7 @@ export default function QuizzesScreen() {
           {activeQuiz.description ? <Text className="mt-2 text-sm text-neutral-600">{activeQuiz.description}</Text> : null}
           {activeQuiz.information ? <Text className="mt-2 text-sm text-neutral-500">{activeQuiz.information}</Text> : null}
           <Text className="mt-3 text-sm text-neutral-500">
-            {questions.length} question{questions.length === 1 ? '' : 's'} · Pass score: {activeQuiz.passingScore ?? 70}%
+            {questionCount(questions.length)} · Pass score: {activeQuiz.passingScore ?? 70}%
           </Text>
           {prev ? (
             <View className="mt-3 rounded-lg bg-neutral-100 p-3">
@@ -231,7 +232,7 @@ export default function QuizzesScreen() {
               <Text className="text-lg font-bold text-neutral-900">{quiz.title}</Text>
               {quiz.description ? <Text className="mt-1 text-sm text-neutral-600">{quiz.description}</Text> : null}
               <View className="mt-3 flex-row items-center justify-between">
-                <Text className="text-xs text-neutral-400">{quiz.questions?.length ?? 0} questions</Text>
+                <Text className="text-xs text-neutral-400">{questionCount(quiz.questions?.length ?? 0)}</Text>
                 {completion ? (
                   <View className={`rounded-full px-2 py-1 ${completion.passed ? 'bg-emerald-100' : 'bg-amber-100'}`}>
                     <Text className={`text-xs font-semibold ${completion.passed ? 'text-emerald-800' : 'text-amber-800'}`}>

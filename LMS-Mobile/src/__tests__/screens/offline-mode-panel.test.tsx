@@ -6,11 +6,15 @@ const mockDownload = jest.fn();
 const mockView = jest.fn();
 const mockRetain = jest.fn();
 const mockLocalUri = jest.fn();
+let mockRevision = 1;
+const mockListeners = new Set<() => void>();
+const mockSync = jest.fn();
 jest.mock('@/services/offlineLearningNative', () => ({
   supportsOfflineLearning: true,
   offlineLearning: {
-    getSnapshot: () => 1, subscribe: () => () => undefined,
-    view: () => mockView(), download: (...args: unknown[]) => mockDownload(...args), queue: jest.fn(), sync: jest.fn(),
+    getSnapshot: () => mockRevision,
+    subscribe: (listener: () => void) => { mockListeners.add(listener); return () => mockListeners.delete(listener); },
+    view: () => mockView(), download: (...args: unknown[]) => mockDownload(...args), queue: jest.fn(), sync: () => mockSync(),
   },
 }));
 jest.mock('@/services/offlineMedia', () => ({
@@ -64,4 +68,16 @@ it('plays a saved video from the phone, or points to YouTube when it was not sav
   mockLocalUri.mockResolvedValueOnce(null);
   fireEvent.press(screen.getByText('Video: Intro'));
   await waitFor(() => expect(screen.getByText('Watch on YouTube')).toBeTruthy());
+});
+
+it('clears a stale "Unable to reach the server" message once saved lessons sync again', async () => {
+  const {act} = jest.requireActual('@testing-library/react-native');
+  mockSync.mockReset().mockRejectedValueOnce(new Error('Unable to reach the server. Check your internet connection and try again.'));
+  render(<OfflineLearningPanel />);
+  fireEvent.press(screen.getByText('Open saved lessons'));
+  fireEvent.press(screen.getByText('Sync saved lessons'));
+  await waitFor(() => expect(screen.getByText(/Unable to reach the server/)).toBeTruthy());
+  // The connection is back and a background sync updated the saved lessons.
+  await act(async () => { mockRevision += 1; mockListeners.forEach(listener => listener()); });
+  await waitFor(() => expect(screen.queryByText(/Unable to reach the server/)).toBeNull());
 });

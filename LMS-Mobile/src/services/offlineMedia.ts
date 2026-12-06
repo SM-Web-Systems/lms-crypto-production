@@ -13,6 +13,23 @@ const hash = (value: string) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgo
 /** Leave room on the phone for photos, updates and the app itself. */
 export const MIN_FREE_BYTES = 500 * 1024 * 1024;
 
+/**
+ * Message for a media download the file's host answered with an error status. The connection worked, so
+ * advice about Wi-Fi would mislead: name what went wrong and who can fix it.
+ */
+export function downloadRefusedMessage(title: string, status: number) {
+  if (status === 401 || status === 403) {
+    return `Could not download "${title}": the site that hosts this file does not allow app downloads. Ask your instructor to host it elsewhere. You can still play it online.`;
+  }
+  if (status === 404 || status === 410) {
+    return `Could not download "${title}": the file is no longer at its link. Ask your instructor to update the lesson. Your other saved lessons are kept.`;
+  }
+  if (status === 429 || status >= 500) {
+    return `Could not download "${title}": the site that hosts this file is busy or unavailable (error ${status}). Try again later.`;
+  }
+  return `Could not download "${title}" (error ${status}). Try again later, or ask your instructor if it keeps failing.`;
+}
+
 const extension = (url: string, type: OfflineMediaLesson['type']) => {
   const match = new URL(url).pathname.match(/\.(mp4|m4v|webm|mov|mp3|m4a|aac|ogg|oga|wav)$/i);
   return match ? match[1].toLowerCase() : type === 'video' ? 'mp4' : 'mp3';
@@ -49,7 +66,7 @@ export const offlineMedia: OfflineMediaFiles & {
         const partial = `${target}.part`;
         try {
           const result = await FileSystem.downloadAsync(item.fileUrl, partial);
-          if (result.status < 200 || result.status >= 300) throw new Error(`Could not download "${item.title}". Try again on Wi-Fi.`);
+          if (result.status < 200 || result.status >= 300) throw new Error(downloadRefusedMessage(item.title, result.status));
           await FileSystem.moveAsync({ from: partial, to: target });
         } catch (error) {
           await FileSystem.deleteAsync(partial, { idempotent: true }).catch(() => undefined);
