@@ -82,7 +82,9 @@ function SavedLessons({courseId}: {courseId?: string}) {
     finally { setBusy(false); }
   }
 
-  const data = view?.revision === revision ? view.data : null;
+  // While the list reloads after a change, keep showing the last one: dropping it unmounted the open lesson,
+  // and a remounted media player reported its progress milestones again.
+  const data = view?.data ?? null;
   const course = data?.courses.find(saved => saved.pack.course.id === selection?.courseId);
   const lesson = course?.pack.course.sections.flatMap(section => section.items).find(item => item.id === selection?.itemId);
   const progress = course?.pack.progress.find(item => item.itemId === lesson?.id);
@@ -192,7 +194,7 @@ function SavedMedia({courseId, lesson, startAt, onMilestone, onComplete}: {
     let active = true;
     void offlineMedia.localUri(courseId, lesson.id).then(value => { if (active) setUri(value); }, () => { if (active) setUri(null); });
     return () => { active = false; };
-  }, [courseId, lesson]);
+  }, [courseId, lesson.id]);
   if (uri === undefined) return <Text>Checking the saved file…</Text>;
   if (!uri) return <View className="gap-2">
     <Text>This {lesson.type} was not saved on this phone. Switch to Offline mode and save the course again to play it without a connection.</Text>
