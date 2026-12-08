@@ -48,8 +48,9 @@ describe('nginx.docker.conf security headers', () => {
 
 describe('nginx.docker.conf caching after a deploy', () => {
   const body = (name: string) => locations.find(l => l.name === name)?.body ?? '';
-  it('makes browsers revalidate index.html so a deploy reaches them on the next load', () => {
-    expect(body('= /index.html')).toMatch(/expires\s+-1;/);
+  it('never stores index.html (every signed-in page), so a deploy shows at once and Back after sign-out reloads', () => {
+    expect(body('= /index.html')).toMatch(/set\s+\$lms_cache_control\s+"no-store";/);
+    expect(conf).toMatch(/add_header Cache-Control \$lms_cache_control always;/);
     // SPA routes fall back to /index.html, which then matches the exact location above.
     expect(body('/')).toMatch(/try_files\s+\$uri\s+\$uri\/\s+\/index\.html;/);
   });

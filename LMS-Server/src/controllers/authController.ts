@@ -4,9 +4,9 @@ import { randomBytes, createHash } from "crypto";
 import { v4 as uuidv4 } from "uuid";
 import { db, query, queryOne, execute, hashToken } from "../config/database.js";
 import { invalidateAuthorization } from '../services/roleSecurityService.js';
-import { generateToken } from "../config/jwt.js";
-import { setSessionCookie, clearSessionCookie } from "../utils/sessionCookie.js";
-import { AuthRequest, User, ErrorCodes, Student } from "../types/index.js";
+import { generateToken, verifyToken } from "../config/jwt.js";
+import { setSessionCookie, clearSessionCookie, readSessionCookie, CSRF_HEADER } from "../utils/sessionCookie.js";
+import { AuthRequest, User, ErrorCodes, Student, type JWTPayload } from "../types/index.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { createUserWallet, registrationWalletMode } from "../services/walletService.js";
 import { getUserRoles } from "../middleware/rbac.js";
@@ -14,6 +14,9 @@ import { getAuthorizationContext } from '../services/authorizationService.js';
 import { sendPasswordResetEmail } from "../services/emailService.js";
 import {
   buildSsoInitiateUrl,
+  promptLoginEnabled,
+  stateRequiresFreshLogin,
+  isFreshAuthTime,
   validateState,
   verifyAssertion,
   parseSsoIdentity,
@@ -322,37 +325,40 @@ export async function register(
   }
 }
 
-export async function logout(req: AuthRequest, res: Response): Promise<void> {
-  const token = (req as AuthRequest).authToken!;
-  const expiresAt = new Date((req.user!.exp ?? Math.floor(Date.now() / 1000) + 86400) * 1000).toISOString();
-  execute(`INSERT INTO active_sessions (id,user_id,token_hash,expires_at,revoked_at)
-    VALUES (?,?,?,?,datetime('now')) ON CONFLICT(token_hash) DO UPDATE SET revoked_at = datetime('now')`,
-    [uuidv4(),req.user!.userId,hashToken(token),expiresAt]);
-  clearSessionCookie(res);
-  const ammaLogoutUrl = req.user!.sso === 'amma' ? ammaSignOutUrl() : null;
-  res.json({
-    success: true,
-    message: "Logged out successfully",
-    ...(ammaLogoutUrl ? { data: { ammaLogoutUrl } } : {}),
-  });
-}
-
 /**
- * AmmaWallet's sign-out page for SSO partners (no client_id), returning to the LMS sign-in page.
- * Off unless AMMA_SSO_LOGOUT=true: it needs AmmaWallet's /oauth/logout to accept SSO partners.
+ * POST /auth/logout — sign out of the LMS on this device only.
+ *
+ * Revokes the session that sent the request (cookie or bearer), clears the session cookie and
+ * returns. It never contacts AmmaWallet and never touches the person's other LMS sessions, so the
+ * wallet and the LMS on other browsers and phones stay signed in. A missing, expired or already
+ * revoked session is still a successful sign-out: the cookie is cleared either way.
+ * A cookie-authenticated request must carry the CSRF header like every other cookie write.
  */
-export function ammaSignOutUrl(): string | null {
-  if (process.env.AMMA_SSO_LOGOUT !== 'true') return null;
-  const base = (process.env.AMMA_WALLET_URL || '').replace(/\/$/, '');
-  const frontendUrl = (process.env.FRONTEND_URL || 'https://lms.smwebsystems.com').replace(/\/$/, '');
-  try {
-    const url = new URL(`${base}/oauth/logout`);
-    if (url.protocol !== 'https:' && process.env.NODE_ENV === 'production') return null;
-    url.search = new URLSearchParams({ post_logout_redirect_uri: `${frontendUrl}/login?signed_out=1` }).toString();
-    return url.toString();
-  } catch {
-    return null;
+export function logout(req: Request, res: Response): void {
+  res.setHeader('Cache-Control', 'no-store');
+  const authHeader = req.headers.authorization;
+  const bearer = authHeader && authHeader.startsWith('Bearer ') ? authHeader.substring(7) : null;
+  const cookieToken = bearer ? null : readSessionCookie(req);
+  if (cookieToken && req.headers[CSRF_HEADER] !== '1') {
+    res.status(403).json({ success: false, error: { code: ErrorCodes.FORBIDDEN, message: 'Missing request verification header' } });
+    return;
   }
+  const token = bearer ?? cookieToken;
+  if (token) {
+    let payload: JWTPayload | null = null;
+    try { payload = verifyToken(token); } catch { /* expired or invalid: nothing to revoke */ }
+    if (payload?.userId) {
+      const expiresAt = new Date((payload.exp ?? Math.floor(Date.now() / 1000) + 86400) * 1000).toISOString();
+      // Only this token's row: other devices keep their own sessions.
+      execute(`UPDATE active_sessions SET revoked_at = datetime('now') WHERE token_hash = ? AND user_id = ? AND revoked_at IS NULL`,
+        [hashToken(token), payload.userId]);
+      execute(`INSERT INTO active_sessions (id,user_id,token_hash,expires_at,revoked_at)
+        VALUES (?,?,?,?,datetime('now')) ON CONFLICT(token_hash) DO NOTHING`,
+        [uuidv4(), payload.userId, hashToken(token), expiresAt]);
+    }
+  }
+  clearSessionCookie(res);
+  res.json({ success: true, message: "Logged out successfully" });
 }
 
 /**
@@ -636,7 +642,8 @@ export function ammaLogin(
     const frontendUrl = (process.env.FRONTEND_URL || 'https://lms.smwebsystems.com').replace(/\/$/, '');
     // The callback target is the LMS API endpoint (not the frontend SPA route)
     const callbackUrl = `${frontendUrl}/api/v1/auth/amma-callback`;
-    const {url, state} = buildSsoInitiateUrl(callbackUrl, mobile);
+    // Web only, and only while AMMA_SSO_PROMPT_LOGIN=true: ask AmmaWallet for the password every time.
+    const {url, state} = buildSsoInitiateUrl(callbackUrl, mobile, { promptLogin: !mobile && promptLoginEnabled() });
     // AUTH-14: bind the state to this browser (the mobile auth browser keeps it for the round trip).
     setStateBindingCookie(res, state, callbackUrl);
     res.redirect(302, url);
@@ -755,6 +762,13 @@ export async function ammaCallback(
       return safeRedirectError(reportVerifyFailure(err, mobile ? 'mobile' : link ? 'link' : 'web'));
     }
 
+    // 2b. A prompt=login attempt must come back with a password entry from the last 5 minutes.
+    if (!mobile && !link && stateRequiresFreshLogin(state) && !isFreshAuthTime(ammaUser.authTime)) {
+      logger.warn({ module: 'ammaCallback', event: 'amma_sso_auth_not_fresh', client: 'web',
+        authTime: typeof ammaUser.authTime === 'number' ? 'stale' : 'missing' }, 'SSO sign-in refused: no recent AmmaWallet password entry');
+      return safeRedirectError('reauth_required');
+    }
+
     const verifiedEmail = ammaUser.email?.trim().toLowerCase() ?? '';
     const initialRole: InitialRoleId = isAdminEmail(verifiedEmail) ? 'role_admin' : isLecturerEmail(verifiedEmail) ? 'role_instructor' : 'role_student';
     let resolved: ReturnType<typeof resolveAmmaAccount>;
@@ -777,7 +791,7 @@ export async function ammaCallback(
       return void res.redirect(302,createMobileHandoff(userId,version,mobile));
     }
 
-    // 4. Issue LMS session JWT (marked as an AmmaWallet session so sign-out can end that one too)
+    // 4. Issue LMS session JWT (marked as an AmmaWallet sign-in)
     const token = generateToken({ userId, email, role, roles: getUserRoles(userId), studentId, sso: 'amma' }, req);
 
     recordLoginHistory(userId, req, 'sso');

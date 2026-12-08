@@ -15,6 +15,7 @@ const Login: React.FC = () => {
   const resetState = location.state as { passwordReset?: boolean; email?: string } | null;
   const passwordReset = resetState?.passwordReset ?? false;
   const ssoErrorCode = searchParams.get('sso_error');
+  const signedOut = searchParams.get('signed_out') === '1';
   const ssoErrorMsg = ssoErrorCode ? (SSO_ERROR_MESSAGES[ssoErrorCode] ?? 'Sign-in failed. Please try again.') : null;
   const [email, setEmail] = useState(resetState?.email ?? '');
   const [password, setPassword] = useState('');
@@ -63,6 +64,12 @@ const Login: React.FC = () => {
           {passwordReset && (
             <div role="status" className="rounded-lg bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3">
               Password updated successfully. Sign in with your new password.
+            </div>
+          )}
+
+          {signedOut && !ssoErrorMsg && (
+            <div role="status" className="rounded-lg bg-green-50 border border-green-200 text-green-800 text-sm px-4 py-3">
+              You have signed out of the LMS on this device. Your AmmaWallet stays signed in.
             </div>
           )}
 

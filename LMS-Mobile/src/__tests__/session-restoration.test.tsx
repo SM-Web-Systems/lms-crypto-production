@@ -57,6 +57,17 @@ describe('A14 resilient native sessions',()=>{
     await waitFor(()=>expect(screen.getByText(sponsor.email)).toBeTruthy());
     expect(mockToken).toBe('wallet-token');expect(screen.getByText('/workspace')).toBeTruthy();
   });
+  it('signs out locally while offline: only this device\'s token is revoked, no error, never AmmaWallet',async()=>{
+    renderSession();await waitFor(()=>expect(screen.getByText(student.email)).toBeTruthy());
+    (api.post as jest.Mock).mockRejectedValueOnce(new ApiRequestError({message:'Network Error'}));
+    await act(async()=>fireEvent.press(screen.getByText('Logout')));
+    expect(screen.getByText('Signed out')).toBeTruthy();expect(mockToken).toBeNull();
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect((api.post as jest.Mock).mock.calls[0][0]).toBe('/auth/logout');
+    expect((api.post as jest.Mock).mock.calls[0][2]).toMatchObject({headers:{Authorization:'Bearer saved-token'}});
+    expect(ammaWalletService.signIn).not.toHaveBeenCalled();
+    expect(screen.queryByText(/could not/i)).toBeNull();
+  });
   it('does not restore a wallet result after local logout',async()=>{
     mockToken=null;
     let complete!:(value:unknown)=>void;
