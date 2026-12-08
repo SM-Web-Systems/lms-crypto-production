@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
 import { messageService } from '../services/messageService';
+import { signOutToLogin } from '../utils/signOut';
 import {
   LogOut,
   Users,
@@ -94,11 +95,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     return () => clearInterval(id);
   }, [refreshUnread, location.pathname]);
 
-  const handleLogout = async () => {
-    const ammaLogoutUrl = await logout();
-    if (ammaLogoutUrl) window.location.assign(ammaLogoutUrl);
-    else navigate('/login');
-  };
+  const handleLogout = () => { void signOutToLogin(logout); };
 
   /** Dashboard paths are prefixes of every other app route — only exact match for those. */
   const dashboardPaths = ['/student', '/admin', '/lecturer', '/ta', '/sponsor', '/employer', '/parent', '/teacher'];

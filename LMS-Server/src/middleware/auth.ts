@@ -129,6 +129,10 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
       req.user = payload;
       req.authToken = token;
       req.authVia = cookieToken ? 'cookie' : 'bearer';
+      // Signed-in answers must never be kept by the browser or a proxy, so Back after sign-out (or the
+      // next person on a shared computer) cannot read them from a cache. A route may still choose a
+      // private cache for itself after this (lesson content does).
+      res.setHeader('Cache-Control', 'no-store');
       next();
     } catch {
       res.status(401).json({
