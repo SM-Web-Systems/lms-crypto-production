@@ -1,0 +1,30 @@
+# Help Centre contract
+
+All paths below are under `/api/v1/help`. JSON successes use `{ success: true, data }`. Deletions return 204. Use the standard LMS API error response for 400, 401, 403, 404 and 409.
+
+## Public
+
+| Method and path | Input | Response data |
+| --- | --- | --- |
+| GET `/categories` | — | Active categories with `id`, `slug`, `name`, `requiresCourse` and `subcategories` |
+| GET `/articles` | Optional `q`, category slug as `category`, and `limit` from 1 to 100 | Summaries with `id`, `slug`, `title`, `categoryId` and `categorySlug`. Exact title matches rank first, followed by title contains matches and then keyword or body matches. |
+| GET `/articles/:slug` | — | Summary plus sanitized `bodyHtml`. Each successful GET adds one view. |
+| POST `/sessions` | Empty | 201 with `id` and `startedAt` |
+| POST `/articles/:slug/vote` | `{ helpful: boolean, helpSessionId: string }` | `{ helpful: boolean }` with the recorded vote. The first vote per article and session wins, and retries return that vote. |
+
+Public articles must be published, have audience `public`, and belong to an active category. Drafts, deleted articles and `staff` articles return 404 on public detail and vote. Render `bodyHtml` with normal client-side HTML safety controls.
+
+## Administration
+
+All `/admin` paths require an authenticated session with `support.manage`.
+
+- `GET /admin/articles` and `GET /admin/articles/:id` return article summaries plus `bodyMd`, `keywords`, `audience`, `published`, `views`, `helpfulYes`, `helpfulNo`, `voteCount`, `helpfulRate` and `needsReview`. The rate is a 0–1 fraction, or null before the first vote. Review starts at 20 votes and a rate below 0.5.
+- `POST /admin/articles` creates with `slug`, `title`, `categoryId`, `bodyMd`, and optional `keywords`, `audience` (`public` or `staff`) and `published`. New articles default to unpublished and public audience. `PATCH /admin/articles/:id` updates the same fields, including publishing. `DELETE /admin/articles/:id` removes the article from queries while retaining its ID, slug and historical counters.
+- `GET /admin/categories` adds `queue`, `defaultPriority`, `slaFirstResponseMin` and nullable `slaResolveMin` to the public fields. `POST /admin/categories` creates a category and `PUT /admin/categories/:id` replaces those editable fields. `DELETE /admin/categories/:id` returns 409 while any active article uses it. Seed priority and timers use the planned 08:00–17:00 business day (540 minutes). Feedback has no resolution target.
+
+## Ticket and mobile integration
+
+- Start one help session when a Help Centre visit starts, including signed-out and deep-linked visits. Use the same opaque ID across search, article votes and subsequent intake. The server records only `id`, UTC `started_at` and the first successful helpful outcome in `helpful_at`. Views, negative votes and repeated votes do not set the outcome.
+- For C5, persist the optional `helpSessionId` on a ticket as `support_tickets.help_session_id`, referencing `support_help_sessions.id`. Verify a supplied ID exists, index the ticket column when creating it, and retain existing requester and course authorization. Treat it as correlation data.
+- For C6 and C12, carry the selected category, article slug when available, course context when supplied, and help-session ID into the future ticket flow. Use the public search with `limit=3` for suggested articles. Signed-out access/login submissions require the approved contact path.
+- For reporting, count a helpful session as deflected only if no ticket links back to it. A single session can contain multiple article votes.
