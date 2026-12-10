@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, statSync 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { seedHelpCenter } from '../scripts/seedHelpCenter.js';
 
 const directories: string[] = [];
 const checks: Database.Database[] = [];
@@ -57,11 +58,41 @@ describe('AUTH-13 real-process database bootstrap', { timeout: 60000 }, () => {
     expect(result.stdout).not.toMatch(/password123|admin123|student123|Password:/i);
     const db = new Database(file,{readonly:true});
     expect(db.prepare('SELECT count(*) n FROM users').get()).toEqual({n:0});
+    expect(db.prepare("SELECT name FROM sqlite_master WHERE name IN ('support_categories', 'kb_articles', 'support_help_sessions', 'kb_article_votes')").all()).toHaveLength(4);
     expect(db.prepare('PRAGMA table_info(users)').all().map((row:any)=>row.name)).toContain('ammawallet_user_id');
     expect(db.prepare('PRAGMA table_info(lesson_completions)').all().map((row:any)=>row.name)).toContain('progress_pct');
     expect(db.prepare('SELECT count(*) n FROM permissions').get()).toMatchObject({n:expect.any(Number)});
     expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]); db.close();
   });
+  it('adds Help Centre tables during normal startup and preserves seeded edits on restart', () => {
+    const file = location();
+    const boundary = schema.lastIndexOf('-- Help Centre categories, articles, sessions and per-session votes.');
+    expect(boundary).toBeGreaterThan(0);
+    const previous = new Database(file);
+    checks.push(previous);
+    previous.exec(schema.slice(0, boundary));
+    previous.exec("INSERT INTO users (id, name, email, password_hash) VALUES ('help-sentinel', 'Keep', 'help@example.invalid', 'hash')");
+    previous.close();
+
+    const first = run(file);
+    expect(first.status, first.stderr).toBe(0);
+    const upgraded = new Database(file);
+    checks.push(upgraded);
+    expect(seedHelpCenter(upgraded)).toEqual({ newCategories: 7, newArticles: 30 });
+    upgraded.prepare("UPDATE kb_articles SET title = 'Edited' WHERE slug = 'cannot-sign-in'").run();
+    upgraded.close();
+
+    const second = run(file);
+    expect(second.status, second.stderr).toBe(0);
+    const reopened = new Database(file);
+    checks.push(reopened);
+    expect(seedHelpCenter(reopened)).toEqual({ newCategories: 0, newArticles: 0 });
+    expect(reopened.prepare("SELECT title FROM kb_articles WHERE slug = 'cannot-sign-in'").get()).toEqual({ title: 'Edited' });
+    expect(reopened.prepare("SELECT name FROM users WHERE id = 'help-sentinel'").get()).toEqual({ name: 'Keep' });
+    expect(reopened.pragma('foreign_key_check')).toEqual([]);
+    reopened.close();
+  });
+
   it('explicit initialization refuses a zero-byte target', () => {
     const file = location(); writeFileSync(file, '');
     expect(run(file, true).status).not.toBe(0); expect(statSync(file).size).toBe(0);
