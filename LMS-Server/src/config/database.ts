@@ -17,6 +17,7 @@ import { ammaWalletLinkSchema } from './ammaWalletLinkSchema.js';
 import { pendingCourseCodeSchema } from './pendingCourseCodeSchema.js';
 import { pushSchema } from './pushSchema.js';
 import { helpCenterSchema } from './helpCenterSchema.js';
+import { supportTicketSchema } from './supportTicketSchema.js';
 import { webPushSchema } from './webPushSchema.js';
 import { offlineLearningSchema } from './offlineLearningSchema.js';
 import { courseContentSchema } from './courseContentSchema.js';
@@ -2031,6 +2032,7 @@ startupMigrations.push(ensureDeletionTables);
 // Course access an admin gave a student who has no LMS account yet (additive).
 startupMigrations.push(() => db.exec(pendingCourseCodeSchema));
 startupMigrations.push(() => db.exec(helpCenterSchema));
+startupMigrations.push(() => db.exec(supportTicketSchema));
 
 // One transaction owns schema changes, RBAC seeds, and default data. Preflight
 // ran read-only; a failed upgrade must not leave earlier writes committed.
