@@ -56,7 +56,10 @@ const Login: React.FC = () => {
 
         <div className="bg-white rounded-2xl shadow-xl p-8 space-y-5">
           <div>
-            <h2 className="text-2xl font-bold text-gray-900">Welcome back</h2>
+            <div className="flex flex-wrap items-center justify-between gap-x-3">
+              <h2 className="text-2xl font-bold text-gray-900">Welcome back</h2>
+              <Link to="/help?category=access-login" className="inline-flex min-h-11 items-center font-semibold text-primary-dark underline">Help</Link>
+            </div>
             <p className="text-sm text-gray-500 mt-1">Sign in with your AmmaWallet account to continue.</p>
           </div>
 

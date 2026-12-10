@@ -14,6 +14,7 @@
     "db:promote-admin": "node dist/scripts/promoteUserToAdmin.js",
     "db:promote-admin:docker": "docker exec lms-api npm run db:promote-admin --",
     "db:seed-courses": "tsx src/scripts/seedCourses.ts",
+    "db:seed-help": "tsx src/scripts/seedHelpCenter.ts",
     "db:seed-solana": "tsx src/scripts/seedSolanaCrashCourse.ts",
     "db:seed-students": "tsx src/scripts/seedStudentsWithCourses.ts",
     "db:migrate": "tsx src/scripts/migrateDocuments.ts",
