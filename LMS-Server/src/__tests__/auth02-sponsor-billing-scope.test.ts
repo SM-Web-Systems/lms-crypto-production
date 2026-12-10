@@ -110,6 +110,8 @@ function seedAuth02() {
       ('${cohortBId}', '${sponsorBId}', '${courseId}', 'Cohort B', 'paid', 'active');
   `);
 
+  db.exec(`INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES ('${adminId}', 'role_admin2');`);
+
   // --- Cohort members ---
   db.exec(`
     INSERT INTO cohort_members (cohort_id, user_id) VALUES ('${cohortAId}', '${studentAId}');

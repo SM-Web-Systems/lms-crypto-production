@@ -203,6 +203,9 @@ export function updateCustomRolePermissions(actorId:string,roleId:string,permiss
       if(['system.manage_permissions','system.manage_roles'].includes(permission.name)) {
         throw new AppError('Cannot assign system management permissions to custom roles',400,ErrorCodes.VALIDATION_ERROR);
       }
+      if(['support.billing_queue','support.manage'].includes(permission.name)) {
+        throw new AppError('Cannot assign restricted support permissions to custom roles',400,ErrorCodes.VALIDATION_ERROR);
+      }
     }
     const before=query<{permission_id:string}>('SELECT permission_id FROM role_permissions WHERE role_id=? ORDER BY permission_id',[roleId]).map(r=>r.permission_id);
     if(JSON.stringify(before)===JSON.stringify(ids)) return;

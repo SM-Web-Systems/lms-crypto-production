@@ -32,7 +32,7 @@ describe('Cohort payment requests with administrator approval', () => {
 
   beforeEach(async () => {
     sponsor = seedUser('student', 'Sam Sponsor', 'role_sponsor');
-    admin = seedUser('admin', 'Ada Admin');
+    admin = seedUser('admin', 'Ada Admin', 'role_admin2');
     courseId = uuidv4();
     const code = `CP-${courseId.slice(0, 6)}`;
     db.prepare("INSERT INTO courses (id, title, course_code, sections) VALUES (?, 'Paid Course', ?, '[]')").run(courseId, code);

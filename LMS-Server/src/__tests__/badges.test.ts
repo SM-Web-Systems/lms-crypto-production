@@ -32,6 +32,7 @@ function seedUser(role: 'admin' | 'student', suffix: string, wallet = true) {
     VALUES ('${userId}', 'Tier User ${suffix}', 'tier-${suffix}@test.com', '${HASH}', '${role}',
             ${walletAddr ? `'${walletAddr}'` : 'NULL'}, '${walletStatus}');
   `);
+  if (role === 'admin') db.exec(`INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES ('${userId}', 'role_admin2');`);
   return userId;
 }
 

@@ -324,6 +324,8 @@ describe('EMIT-2 — Payment confirm emits notification', () => {
       [paymentId, studentId, courseId]
     );
 
+    execute('INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)', [adminId, 'role_admin2']);
+
     const res = await request(app)
       .post(`/api/v1/admin/payments/${paymentId}/confirm`)
       .set('Authorization', `Bearer ${getToken(adminId, 'admin')}`)

@@ -40,6 +40,7 @@ function seedUser(legacyRole: 'admin' | 'student', suffix: string): { userId: st
     INSERT INTO users (id, name, email, password_hash, role, walletAddress, wallet_linking_status)
     VALUES ('${userId}', 'User ${suffix}', '${email}', '${HASH}', '${legacyRole}', NULL, 'none');
   `);
+  if (legacyRole === 'admin') db.exec(`INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES ('${userId}', 'role_admin2');`);
   return { userId, email };
 }
 
