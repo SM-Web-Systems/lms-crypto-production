@@ -32,11 +32,15 @@ const StudentPayments = React.lazy(() => import('./pages/StudentPayments'));
 const BadgeGallery = React.lazy(() => import('./pages/BadgeGallery'));
 const StudentDocuments = React.lazy(() => import('./pages/StudentDocuments'));
 const StudentCourse = React.lazy(() => import('./pages/StudentCourse'));
+const HelpLayout = React.lazy(() => import('./components/HelpLayout'));
+const HelpCenter = React.lazy(() => import('./pages/HelpCenter'));
+const HelpArticle = React.lazy(() => import('./pages/HelpArticle'));
 const Forum = React.lazy(() => import('./pages/Forum'));
 const StudentQuizzes = React.lazy(() => import('./pages/StudentQuizzes'));
 const StudentProgress = React.lazy(() => import('./pages/StudentProgress'));
 const NotificationSettings = React.lazy(() => import('./pages/NotificationSettings'));
 const AdminDashboard = React.lazy(() => import('./pages/AdminDashboard'));
+const AdminHelpArticles = React.lazy(() => import('./pages/AdminHelpArticles'));
 const AdminStudents = React.lazy(() => import('./pages/AdminStudents'));
 const AdminSubmissions = React.lazy(() => import('./pages/AdminSubmissions'));
 const AdminDocuments = React.lazy(() => import('./pages/AdminDocuments'));
@@ -190,6 +194,10 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login/*" element={<LoginRoute />} />
+      <Route path="/help" element={<HelpLayout />}>
+        <Route index element={<HelpCenter />} />
+        <Route path="articles/:slug" element={<HelpArticle />} />
+      </Route>
       <Route path="/sign-up/*" element={<SignUpRoute />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
@@ -201,6 +209,7 @@ export function AppRoutes() {
       <Route path="/certificate/:credentialId/pdf" element={<CertificatePdfView />} />
       <Route path="/" element={<HomeRoute />} />
       <Route path="/access-denied" element={<ProtectedRoute><AccessDenied /></ProtectedRoute>} />
+      <Route path="/admin/help/articles" element={<ProtectedRoute allowedWorkspace="admin"><Layout><AdminHelpArticles /></Layout></ProtectedRoute>} />
       <Route path="/profile" element={<ProtectedRoute><Layout><Profile /></Layout></ProtectedRoute>} />
       <Route path="/profile/:userId" element={<ProtectedRoute><Layout><Profile /></Layout></ProtectedRoute>} />
       <Route path="/messages" element={<ProtectedRoute><Layout><Messages /></Layout></ProtectedRoute>} />

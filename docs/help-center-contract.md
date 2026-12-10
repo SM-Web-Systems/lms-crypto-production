@@ -28,3 +28,10 @@ All `/admin` paths require an authenticated session with `support.manage`.
 - For C5, persist the optional `helpSessionId` on a ticket as `support_tickets.help_session_id`, referencing `support_help_sessions.id`. Verify a supplied ID exists, index the ticket column when creating it, and retain existing requester and course authorization. Treat it as correlation data.
 - For C6 and C12, carry the selected category, article slug when available, course context when supplied, and help-session ID into the future ticket flow. Use the public search with `limit=3` for suggested articles. Signed-out access/login submissions require the approved contact path.
 - For reporting, count a helpful session as deflected only if no ticket links back to it. A single session can contain multiple article votes.
+
+## Web entry and contact activation
+
+- Public routes are `/help` and `/help/articles/:slug`. The sign-in Help link preselects `category=access-login`. Course entry uses `courseId`, preserved through article navigation and the return link.
+- The web client keeps the opaque session for up to 30 minutes in the current tab, including across reloads when session storage is available. Use the session already associated with the visit when passing context into C6.
+- The disabled **Contact support** action appears after a negative vote. C6 can use the article response's `categoryId` and `categorySlug`, route `slug`, optional `courseId`, and current `helpSessionId` to prefill intake. Enable contact only once ticket intake exists and the signed-out contact path is approved.
+- The editor lives at `/admin/help/articles` and uses the same `support.manage` capability for navigation and direct access.

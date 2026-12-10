@@ -45,6 +45,7 @@ export function rememberWorkspace(workspace: Workspace): void {
   try { sessionStorage.setItem(LAST_WORKSPACE_KEY, workspace); } catch { /* storage unavailable */ }
 }
 const requirements: Record<string, string[]> = {
+  '/admin/help/articles': ['support.manage'],
   '/admin/students': ['user.manage'], '/admin/submissions': ['course.grade'],
   '/admin/documents': ['document.manage'], '/admin/course': ['course.manage'],
   '/admin/quizzes': ['quiz.manage'], '/admin/certificates': ['certificate.approve'],

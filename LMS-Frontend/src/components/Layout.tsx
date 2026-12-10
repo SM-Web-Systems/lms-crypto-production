@@ -123,6 +123,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       { name: 'Quizzes', path: '/admin/quizzes', icon: ClipboardList },
       { name: 'Resources', path: '/admin/documents', icon: BookOpen },
       { name: 'Certificates', path: '/admin/certificates', icon: Award },
+      { name: 'Help articles', path: '/admin/help/articles', icon: BookOpen },
       { name: 'Rewards to authorize', path: '/admin/rewards', icon: Gift },
       { name: 'Platform credit', path: '/admin/platform-credit', icon: CreditCard },
       { name: 'Sponsor Portal', path: '/admin/sponsor', icon: Tag },
@@ -293,6 +294,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             <GlobalSearchBar />
           </div>
           <div className="flex items-center gap-3 sm:gap-4">
+            <Link to="/help" className="inline-flex min-h-11 items-center font-medium text-primary-dark hover:underline">Help</Link>
             <NotificationBell />
             <div className="relative" ref={userMenuRef}>
               <button
