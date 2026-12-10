@@ -1,3 +1,5 @@
+export const helpCenterTables = ['support_categories', 'kb_articles', 'support_help_sessions', 'kb_article_votes'];
+
 export const helpCenterSchema = `
 CREATE TABLE IF NOT EXISTS support_categories (
   id TEXT PRIMARY KEY NOT NULL,

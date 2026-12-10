@@ -4,6 +4,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import app from '../app.js';
 import { db } from '../config/database.js';
+import { validateDatabase } from '../config/databaseBootstrap.js';
 import { helpCenterSchema } from '../config/helpCenterSchema.js';
 import { generateToken } from '../config/jwt.js';
 import { seedHelpCenter } from '../scripts/seedHelpCenter.js';
@@ -46,6 +47,7 @@ describe('Help Centre schema and seed', () => {
         WHERE tbl_name IN ('support_categories', 'kb_articles', 'support_help_sessions', 'kb_article_votes')
         ORDER BY type, name`;
       expect(upgrade.prepare(definitions).all()).toEqual([]);
+      const foreignKeyBaseline = validateDatabase(upgrade);
       upgrade.exec(helpCenterSchema);
       expect(seedHelpCenter(upgrade)).toEqual({ newCategories: 7, newArticles: 30 });
       upgrade.exec(helpCenterSchema);
@@ -54,6 +56,7 @@ describe('Help Centre schema and seed', () => {
         (database.prepare(definitions).all() as Array<{ type: string; name: string; sql: string | null }>)
           .map(row => ({ ...row, sql: row.sql?.replace(/\r\n/g, '\n') ?? null }));
       expect(normalized(upgrade)).toEqual(normalized(db));
+      expect(() => validateDatabase(upgrade, true, foreignKeyBaseline)).not.toThrow();
       expect(upgrade.prepare("SELECT name FROM users WHERE id = 'existing'").get()).toEqual({ name: 'Existing' });
       expect(upgrade.pragma('foreign_key_check')).toEqual([]);
     } finally {
