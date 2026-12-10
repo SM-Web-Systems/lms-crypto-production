@@ -5,7 +5,7 @@
  * for students who are members of their own cohorts. Sponsors must not
  * see billing data belonging to another sponsor's cohort members.
  *
- * Admin-tier roles (admin, admin-2, super-admin) retain full access.
+ * Extended Admin and Super Admin retain full access.
  * Resource owners (students) retain access to their own data.
  *
  * AUTH02-01 — Sponsor A lists only their cohort members' payments (exact count)
@@ -78,8 +78,7 @@ function seedAuth02() {
   const code = `AUTH02-${uuidv4().slice(0, 6)}`;
 
   // --- Users ---
-  // Sponsors use legacy role='student' to avoid trg_auto_assign_user_role
-  // granting role_admin (which includes billing.confirm admin bypass).
+  // Sponsors use legacy role='student' and get a separate explicit Sponsor grant.
   db.exec(`
     INSERT INTO users (id, name, email, password_hash, role, walletAddress, wallet_linking_status)
     VALUES
@@ -92,6 +91,7 @@ function seedAuth02() {
 
   // --- RBAC role assignments ---
   db.exec(`
+    INSERT INTO user_roles (user_id, role_id) VALUES ('${adminId}', 'role_admin2');
     INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES ('${sponsorAId}', 'role_sponsor');
     INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES ('${sponsorBId}', 'role_sponsor');
   `);
@@ -202,6 +202,22 @@ describe('AUTH-02 — Payment list scope', () => {
     expect(paymentIds).toContain(ids.paymentAId);
     expect(paymentIds).toContain(ids.paymentBId);
     expect(paymentIds).toContain(ids.bulkPaymentAId);
+  });
+
+  it('keeps a plain Admin with Sponsor access scoped to their own cohorts', async () => {
+    const ids = seedAuth02();
+    db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(ids.sponsorAId, 'role_admin');
+    const token = sponsorToken(ids.sponsorAId, 'spa');
+
+    const list = await request(app).get('/api/v1/admin/payments').auth(token, { type: 'bearer' }).expect(200);
+    expect(list.body.data.payments.map((p: { paymentId: string }) => p.paymentId).sort())
+      .toEqual([ids.bulkPaymentAId, ids.paymentAId].sort());
+    await request(app).get(`/api/v1/payments/${ids.paymentAId}/status`).auth(token, { type: 'bearer' }).expect(200);
+    await request(app).get(`/api/v1/payments/${ids.paymentBId}/status`).auth(token, { type: 'bearer' }).expect(403);
+    await request(app).get(`/api/v1/payments/${ids.paymentBId}/receipt`).auth(token, { type: 'bearer' }).expect(403);
+    await request(app).get(`/api/v1/badges/${ids.badgeBId}`).auth(token, { type: 'bearer' }).expect(403);
+    const spending = await request(app).get('/api/v1/admin/cohorts/spending-report').auth(token, { type: 'bearer' }).expect(200);
+    expect(spending.body.data.cohorts).toHaveLength(1);
   });
 
   it('AUTH02-15: sponsor sees own bulk cohort payment in list', async () => {

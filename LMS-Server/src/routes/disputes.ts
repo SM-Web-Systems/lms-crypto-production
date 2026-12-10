@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import { authenticate } from '../middleware/auth.js';
-import { requirePermission } from '../middleware/rbac.js';
+import { requirePermission, requirePlatformBillingAdmin } from '../middleware/rbac.js';
 import { query, queryOne, execute, db } from '../config/database.js';
 import { AuthRequest } from '../types/index.js';
 import { v4 as uuidv4 } from 'uuid';
@@ -12,6 +12,7 @@ router.post(
   '/disputes',
   authenticate,
   requirePermission('billing.waive'),
+  requirePlatformBillingAdmin,
   (req: AuthRequest, res: Response) => {
     const { paymentId, reason } = req.body;
     if (!paymentId || !reason) {
@@ -41,6 +42,7 @@ router.get(
   '/disputes',
   authenticate,
   requirePermission('billing.waive'),
+  requirePlatformBillingAdmin,
   (req: AuthRequest, res: Response) => {
     const status = req.query.status as string | undefined;
     let disputes;
@@ -58,6 +60,7 @@ router.get(
   '/disputes/:id',
   authenticate,
   requirePermission('billing.waive'),
+  requirePlatformBillingAdmin,
   (req: AuthRequest, res: Response) => {
     const dispute = queryOne<Record<string, unknown>>('SELECT * FROM disputes WHERE id = ?', [req.params.id]);
     if (!dispute) {
@@ -73,6 +76,7 @@ router.post(
   '/disputes/:id/resolve',
   authenticate,
   requirePermission('billing.refund'),
+  requirePlatformBillingAdmin,
   (req: AuthRequest, res: Response) => {
     const { id } = req.params;
     const { resolutionNote } = req.body;
@@ -121,6 +125,7 @@ router.post(
   '/disputes/:id/reject',
   authenticate,
   requirePermission('billing.refund'),
+  requirePlatformBillingAdmin,
   (req: AuthRequest, res: Response) => {
     const { id } = req.params;
     const { resolutionNote } = req.body;

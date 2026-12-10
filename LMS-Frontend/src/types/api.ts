@@ -463,6 +463,7 @@ export interface CertificateBadgeData {
 
 export interface SponsorCohortSummary {
   cohortId: string;
+  sponsorUserId?: string;
   name: string;
   courseId: string;
   courseName: string;

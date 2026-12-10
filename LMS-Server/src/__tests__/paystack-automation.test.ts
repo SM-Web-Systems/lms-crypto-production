@@ -480,6 +480,7 @@ describe('Phase 12 C1 — Paystack + Stellar Automation', () => {
 
   it('PAY-B22 — one refund request survives retries and only a signed processed event settles it', async () => {
     const adminId = seedUser('admin', 'b22-admin');
+    db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(adminId, 'role_admin2');
     const studentId = seedUser('student', 'b22-student');
     const courseId = seedCourse('Course B22', 'PAY-B22');
     const appId = seedApplication(studentId, courseId);
@@ -547,6 +548,7 @@ describe('Phase 12 C1 — Paystack + Stellar Automation', () => {
 
   it.each(['timeout', 'wrong currency', 'needs attention'])('keeps the refund reference after %s without resubmitting', async outcome => {
     const adminId = seedUser('admin', 'refund-review-admin');
+    db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(adminId, 'role_admin2');
     const studentId = seedUser('student', 'refund-review-student');
     const courseId = seedCourse('Refund review', 'REFUND-REVIEW');
     const applicationId = seedApplication(studentId, courseId);
@@ -574,6 +576,7 @@ describe('Phase 12 C1 — Paystack + Stellar Automation', () => {
 
   it('requires reconciliation before a full refund when a signed partial refund already exists', async () => {
     const adminId = seedUser('admin', 'refund-partial-admin');
+    db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(adminId, 'role_admin2');
     const studentId = seedUser('student', 'refund-partial-student');
     const courseId = seedCourse('Refund partial', 'REFUND-PARTIAL');
     const applicationId = seedApplication(studentId, courseId);
@@ -597,6 +600,7 @@ describe('Phase 12 C1 — Paystack + Stellar Automation', () => {
   // PAY-B23: Refund rejects non-paystack payment
   it('PAY-B23 — refund rejects non-paystack payment', async () => {
     const adminId = seedUser('admin', 'b23-admin');
+    db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(adminId, 'role_admin2');
     const studentId = seedUser('student', 'b23-student');
     const courseId = seedCourse('Course B23', 'PAY-B23');
     const appId = seedApplication(studentId, courseId);

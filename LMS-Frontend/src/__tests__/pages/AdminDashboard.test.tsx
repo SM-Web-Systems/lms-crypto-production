@@ -8,8 +8,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 
 // Mock context providers
+const auth = vi.hoisted(() => ({
+  user: { name: 'Admin', adminTier: 'admin', permissions: [] as string[] },
+}));
 vi.mock('../../context/useAuth', () => ({
-  useAuth: () => ({ user: { name: 'Admin', role: 'admin' } }),
+  useAuth: () => ({ user: auth.user }),
 }));
 
 vi.mock('../../context/DataContext', () => ({
@@ -37,15 +40,15 @@ vi.mock('../../services/analyticsService', () => ({
 
 // Mock heavy child components to avoid their own service dependencies
 vi.mock('../../components/AnnouncementsPanel', () => ({ AnnouncementsPanel: () => null }));
-vi.mock('../../components/QuizAnalyticsPanel', () => ({ QuizAnalyticsPanel: () => null }));
+vi.mock('../../components/QuizAnalyticsPanel', () => ({ QuizAnalyticsPanel: () => <h2>Quiz analytics</h2> }));
 vi.mock('../../components/PricingManagement', () => ({ PricingManagement: () => null }));
 vi.mock('../../components/RbacAdminPanel', () => ({ RbacAdminPanel: () => null }));
-vi.mock('../../components/PaymentAnalyticsPanel', () => ({ PaymentAnalyticsPanel: () => null }));
+vi.mock('../../components/PaymentAnalyticsPanel', () => ({ PaymentAnalyticsPanel: () => <h2>Payment analytics</h2> }));
 vi.mock('../../components/TenantAdminPanel', () => ({ TenantAdminPanel: () => null }));
 vi.mock('../../components/EmailTemplatePanel', () => ({ EmailTemplatePanel: () => null }));
 vi.mock('../../components/BroadcastPanel', () => ({ BroadcastPanel: () => null }));
 vi.mock('../../components/CohortInsightsPanel', () => ({ CohortInsightsPanel: () => null }));
-vi.mock('../../components/SponsorROIPanel', () => ({ SponsorROIPanel: () => null }));
+vi.mock('../../components/SponsorROIPanel', () => ({ SponsorROIPanel: () => <h2>Sponsor ROI</h2> }));
 vi.mock('../../components/MessageAuditPanel', () => ({ MessageAuditPanel: () => null }));
 
 // Mock fetch for health endpoint
@@ -59,6 +62,7 @@ import AdminDashboard from '../../pages/AdminDashboard';
 describe('AdminDashboard — system info', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    auth.user = { name: 'Admin', adminTier: 'admin', permissions: [] };
     mockFetch.mockResolvedValue({
       json: () => Promise.resolve({ status: 'ok', buildSha: 'abc123f' }),
     });
@@ -91,5 +95,20 @@ describe('AdminDashboard — system info', () => {
       const sysInfo = screen.getByTestId('system-info');
       expect(sysInfo.textContent).toContain('abc123f');
     });
+  });
+
+  it.each([
+    ['admin', ['system.view_audit_log'], false],
+    ['admin', ['system.view_audit_log', 'billing.view_all'], false],
+    ['admin-2', ['system.view_audit_log'], false],
+    ['admin-2', ['system.view_audit_log', 'billing.view_all'], true],
+    ['super-admin', ['system.view_audit_log', 'billing.view_all'], true],
+  ] as const)('gates billing reports for %s with %j', async (adminTier, permissions, visible) => {
+    auth.user = { name: 'Admin', adminTier, permissions: [...permissions] };
+    render(<MemoryRouter><AdminDashboard /></MemoryRouter>);
+    expect(screen.getByRole('heading', { name: 'Quiz analytics' })).toBeInTheDocument();
+    expect(Boolean(screen.queryByRole('heading', { name: 'Payment analytics' }))).toBe(visible);
+    expect(Boolean(screen.queryByRole('heading', { name: 'Sponsor ROI' }))).toBe(visible);
+    await waitFor(() => expect(screen.getByTestId('system-info')).toHaveTextContent('abc123f'));
   });
 });

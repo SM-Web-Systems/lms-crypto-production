@@ -7,6 +7,9 @@ export const workspacePaths: Record<Workspace, string> = {
 export function hasCapability(user: User | null | undefined, permission: string): boolean {
   return user?.permissions?.includes(permission) ?? false;
 }
+export function canManagePlatformBilling(user: User | null | undefined, permission: string): boolean {
+  return (user?.adminTier === 'admin-2' || user?.adminTier === 'super-admin') && hasCapability(user, permission);
+}
 export function availableWorkspaces(user: User | null | undefined): Workspace[] {
   return (user?.workspaces ?? []).filter(w => Object.prototype.hasOwnProperty.call(workspacePaths, w));
 }

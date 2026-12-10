@@ -9,7 +9,7 @@
  * CRUD-3  — PUT /admin/roles/:id updates custom role label
  * CRUD-4  — PUT /admin/roles/:id rejects update to system role
  * CRUD-5  — DELETE /admin/roles/:id deletes custom role
- * CRUD-6  — GET /admin/permissions lists all 94 permissions
+ * CRUD-6  — GET /admin/permissions lists all 100 permissions
  */
 
 import { describe, it, expect } from 'vitest';
@@ -133,7 +133,7 @@ describe('Phase 16 C4 — RBAC CRUD API', () => {
     expect(found).toBeUndefined();
   });
 
-  it('CRUD-6 — GET /admin/permissions lists all 94 permissions', async () => {
+  it('CRUD-6 — GET /admin/permissions lists all 100 permissions', async () => {
     const { token } = createSuperAdmin();
 
     const res = await request(app)
@@ -142,12 +142,26 @@ describe('Phase 16 C4 — RBAC CRUD API', () => {
 
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body.data)).toBe(true);
-    expect(res.body.data.length).toBeGreaterThanOrEqual(94);
+    expect(res.body.data.length).toBeGreaterThanOrEqual(100);
     // Each permission has expected fields
     const perm = res.body.data[0];
     expect(perm).toHaveProperty('id');
     expect(perm).toHaveProperty('name');
     expect(perm).toHaveProperty('category');
     expect(perm).toHaveProperty('label');
+  });
+
+  it.each(['perm_support_manage', 'perm_support_billing_queue'])('blocks custom-role grant %s', async permissionId => {
+    const { token } = createSuperAdmin();
+    const created = await request(app).post('/api/v1/admin/roles').auth(token, { type: 'bearer' })
+      .send({ name: 'support-test', label: 'Support Test' }).expect(201);
+    const path = `/api/v1/admin/roles/${created.body.data.id}/permissions`;
+
+    await request(app).put(path).auth(token, { type: 'bearer' })
+      .send({ permissionIds: ['perm_support_view_own'] }).expect(200);
+    await request(app).put(path).auth(token, { type: 'bearer' })
+      .send({ permissionIds: [permissionId] }).expect(400);
+    const grants = await request(app).get(path).auth(token, { type: 'bearer' }).expect(200);
+    expect(grants.body.data.map((permission: { id: string }) => permission.id)).toEqual(['perm_support_view_own']);
   });
 });
