@@ -50,7 +50,10 @@ describe('Help Centre schema and seed', () => {
       expect(seedHelpCenter(upgrade)).toEqual({ newCategories: 7, newArticles: 30 });
       upgrade.exec(helpCenterSchema);
       expect(seedHelpCenter(upgrade)).toEqual({ newCategories: 0, newArticles: 0 });
-      expect(upgrade.prepare(definitions).all()).toEqual(db.prepare(definitions).all());
+      const normalized = (database: Database.Database) =>
+        (database.prepare(definitions).all() as Array<{ type: string; name: string; sql: string | null }>)
+          .map(row => ({ ...row, sql: row.sql?.replace(/\r\n/g, '\n') ?? null }));
+      expect(normalized(upgrade)).toEqual(normalized(db));
       expect(upgrade.prepare("SELECT name FROM users WHERE id = 'existing'").get()).toEqual({ name: 'Existing' });
       expect(upgrade.pragma('foreign_key_check')).toEqual([]);
     } finally {
