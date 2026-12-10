@@ -5,7 +5,7 @@
  * INV-2  — GET /payments/:id/receipt returns PDF for waived payment (owner)
  * INV-3  — GET /payments/:id/receipt rejects pending payment (400)
  * INV-4  — GET /payments/:id/receipt rejects non-owner non-admin (403)
- * INV-5  — GET /payments/:id/receipt allows admin to download any receipt
+ * INV-5  — Cross-owner receipts require an Extended Admin or Super Admin
  * INV-6  — GET /payments/:id/receipt returns 404 for unknown payment
  * INV-7  — getReceiptData returns correct joined data
  */
@@ -118,12 +118,20 @@ describe('Phase 16 C1 — Invoice/Receipt PDF', () => {
     expect(res.status).toBe(403);
   });
 
-  it('INV-5 — admin can download any receipt', async () => {
+  it('INV-5 — plain Admin cannot download another user’s receipt', async () => {
+    await request(app)
+      .get(`/api/v1/payments/${confirmedPaymentId}/receipt`)
+      .auth(adminToken, { type: 'bearer' })
+      .expect(403);
+  });
+
+  it.each(['role_admin2', 'role_super_admin'])('INV-5 — %s can download another user’s receipt', async roleId => {
+    db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(adminId, roleId);
     const res = await request(app)
       .get(`/api/v1/payments/${confirmedPaymentId}/receipt`)
-      .set('Authorization', `Bearer ${adminToken}`);
+      .auth(adminToken, { type: 'bearer' })
+      .expect(200);
 
-    expect(res.status).toBe(200);
     expect(res.headers['content-type']).toBe('application/pdf');
   });
 
