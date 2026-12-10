@@ -34,6 +34,7 @@ function seedUser(role: 'admin' | 'student', suffix: string) {
     INSERT INTO users (id, name, email, password_hash, role, walletAddress, wallet_linking_status)
     VALUES ('${userId}', 'PayEdge ${suffix}', 'payedge-${suffix}@test.com', '${HASH}', '${role}', 'GTEST${suffix}', 'linked');
   `);
+  if (role === 'admin') db.exec(`INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES ('${userId}', 'role_admin2');`);
   return userId;
 }
 

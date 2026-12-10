@@ -92,11 +92,11 @@ describe('AUTH-01 — Payment status RBAC', () => {
     expect(res.body.data.paymentId).toBe(paymentId);
   });
 
-  it('AUTH01-2: admin with billing.view_all can view any payment status', async () => {
+  it('AUTH01-2: admin-2 with billing.view_all can view any payment status', async () => {
     const ownerId = seedUser('student', 'owner-ps2');
     assignRbacRole(ownerId, 'role_student');
     const adminId = seedUser('admin', 'admin-ps2');
-    assignRbacRole(adminId, 'role_admin');
+    assignRbacRole(adminId, 'role_admin2');
     const courseId = seedCourse('PS2');
     const { paymentId } = seedPayment(ownerId, courseId);
     const adminToken = makeToken({ userId: adminId, email: 'auth01-admin-ps2@test.com', role: 'admin' });
@@ -144,11 +144,11 @@ describe('AUTH-01 — Receipt RBAC', () => {
     expect(res.status).not.toBe(403);
   });
 
-  it('AUTH01-5: admin with billing.view_all can download any receipt', async () => {
+  it('AUTH01-5: admin-2 with billing.view_all can download any receipt', async () => {
     const ownerId = seedUser('student', 'owner-rc2');
     assignRbacRole(ownerId, 'role_student');
     const adminId = seedUser('admin', 'admin-rc2');
-    assignRbacRole(adminId, 'role_admin');
+    assignRbacRole(adminId, 'role_admin2');
     const courseId = seedCourse('RC2');
     const { paymentId } = seedPayment(ownerId, courseId, 'confirmed');
     const adminToken = makeToken({ userId: adminId, email: 'auth01-admin-rc2@test.com', role: 'admin' });
@@ -197,11 +197,11 @@ describe('AUTH-01 — Badge view RBAC', () => {
     expect(res.body.data.badgeId).toBe(badgeId);
   });
 
-  it('AUTH01-8: admin with billing.view_all can view any badge', async () => {
+  it('AUTH01-8: admin-2 with billing.view_all can view any badge', async () => {
     const ownerId = seedUser('student', 'owner-bv2');
     assignRbacRole(ownerId, 'role_student');
     const adminId = seedUser('admin', 'admin-bv2');
-    assignRbacRole(adminId, 'role_admin');
+    assignRbacRole(adminId, 'role_admin2');
     const courseId = seedCourse('BV2');
     const { appId } = seedPayment(ownerId, courseId);
     const badgeId = seedBadge(ownerId, courseId, appId);
@@ -252,11 +252,11 @@ describe('AUTH-01 — Badge download RBAC', () => {
     expect(res.headers['content-type']).toContain('svg');
   });
 
-  it('AUTH01-11: admin with billing.view_all can download any badge SVG', async () => {
+  it('AUTH01-11: admin-2 with billing.view_all can download any badge SVG', async () => {
     const ownerId = seedUser('student', 'owner-bd2');
     assignRbacRole(ownerId, 'role_student');
     const adminId = seedUser('admin', 'admin-bd2');
-    assignRbacRole(adminId, 'role_admin');
+    assignRbacRole(adminId, 'role_admin2');
     const courseId = seedCourse('BD2');
     const { appId } = seedPayment(ownerId, courseId);
     const badgeId = seedBadge(ownerId, courseId, appId);

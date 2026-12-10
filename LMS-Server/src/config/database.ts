@@ -882,7 +882,7 @@ export function seedRbacData(): void {
     "UPDATE roles SET name = 'super-student', label = 'Super Student' WHERE id = 'role_supporter_student' AND name = 'supporter-student'"
   ).run();
 
-  // Seed 94 permissions across 21 categories (idempotent)
+  // Seed 100 permissions across 22 categories (idempotent)
   const perms: Array<[string, string, string, string]> = [
     // course (9)
     ['perm_course_view', 'course.view', 'course', 'View Courses'],
@@ -902,6 +902,13 @@ export function seedRbacData(): void {
     ['perm_billing_confirm', 'billing.confirm', 'billing', 'Confirm Payments'],
     ['perm_billing_waive', 'billing.waive', 'billing', 'Waive Payments'],
     ['perm_billing_refund', 'billing.refund', 'billing', 'Refund Payments'],
+    // support (5)
+    ['perm_support_create', 'support.create', 'support', 'Create Support Tickets'],
+    ['perm_support_view_own', 'support.view_own', 'support', 'View Own Support Tickets'],
+    ['perm_support_course_queue', 'support.course_queue', 'support', 'Handle Course Support Queue'],
+    ['perm_support_system_queue', 'support.system_queue', 'support', 'Handle System Support Queue'],
+    ['perm_support_billing_queue', 'support.billing_queue', 'support', 'Handle Billing Support Queue'],
+    ['perm_support_manage', 'support.manage', 'support', 'Manage All Support Tickets'],
     // wallet (4)
     ['perm_wallet_view_own', 'wallet.view_own', 'wallet', 'View Own Wallet'],
     ['perm_wallet_manage_own', 'wallet.manage_own', 'wallet', 'Manage Own Wallet'],
@@ -1117,8 +1124,8 @@ export function seedRbacData(): void {
       'perm_course_view', 'perm_course_create', 'perm_course_manage', 'perm_course_delete',
       'perm_course_enroll', 'perm_course_enroll_others', 'perm_course_submit',
       'perm_course_grade', 'perm_course_grade_pending',
-      // billing: view_all, confirm, waive
-      'perm_billing_view_own', 'perm_billing_view_all', 'perm_billing_confirm', 'perm_billing_waive',
+      // billing: own only (payments are visible to admin-2 and super-admin)
+      'perm_billing_view_own',
       // wallet: view_own, manage_own
       'perm_wallet_view_own', 'perm_wallet_manage_own',
       // user: view_all, create, manage
@@ -1252,6 +1259,18 @@ export function seedRbacData(): void {
     ],
   };
 
+  // Support helpdesk grants: every built-in role can create and view its own tickets.
+  const supportGrants: Record<string, string[]> = {
+    role_instructor: ['perm_support_course_queue'],
+    role_ta: ['perm_support_course_queue'],
+    role_admin: ['perm_support_system_queue'],
+    role_admin2: ['perm_support_system_queue', 'perm_support_billing_queue', 'perm_support_manage'],
+    role_super_admin: ['perm_support_system_queue', 'perm_support_billing_queue', 'perm_support_manage'],
+  };
+  for (const roleId of Object.keys(mappings)) {
+    mappings[roleId].push('perm_support_create', 'perm_support_view_own', ...(supportGrants[roleId] ?? []));
+  }
+
   const insertMapping = db.prepare(
     'INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?)'
   );
@@ -1260,6 +1279,11 @@ export function seedRbacData(): void {
       insertMapping.run(roleId, permId);
     }
   }
+  // Only admin-2 and super-admin see payments. The seed above is INSERT OR IGNORE, so databases
+  // seeded earlier still hold these grants for plain admin; remove them (idempotent).
+  db.prepare(
+    "DELETE FROM role_permissions WHERE role_id = 'role_admin' AND permission_id IN ('perm_billing_view_all', 'perm_billing_confirm', 'perm_billing_waive')"
+  ).run();
   // Older databases gave Super Student "Grade (Pending Approval)", which let an earned learner role
   // act as a course TA. Grading belongs to the Teaching Assistant role only, granted by an admin.
   db.prepare(

@@ -33,10 +33,15 @@ function fixture(roleId = 'role_sponsor', extras = false) {
 }
 
 describe('AUTH-13 explicit administrator boundaries', () => {
-  it.each(['role_admin','role_admin2','role_super_admin'])('preserves %s access with explicit current grants', async role => {
+  it.each(['role_admin2','role_super_admin'])('preserves %s access with explicit current grants', async role => {
     const token = fixture(role);
     expect((await request(app).get('/api/v1/admin/payments').auth(token,{type:'bearer'})).body.data.payments).toHaveLength(2);
     expect((await request(app).get('/api/v1/payments/other-payment/status').auth(token,{type:'bearer'})).status).toBe(200);
+  });
+  it('denies plain role_admin the payment listing and receipts (payments are admin-2 and super-admin only)', async () => {
+    const token = fixture('role_admin');
+    expect((await request(app).get('/api/v1/admin/payments').auth(token,{type:'bearer'})).status).toBe(403);
+    expect((await request(app).get('/api/v1/payments/other-payment/status').auth(token,{type:'bearer'})).status).toBe(403);
   });
   it('keeps sponsors scoped despite unrelated powerful permissions', async () => {
     const token = fixture('role_sponsor',true);
@@ -101,7 +106,7 @@ describe('AUTH-13 explicit administrator boundaries', () => {
     expect((await request(boundary).get('/')).status).toBe(403);
   });
   it('rebinds the permission cache when request identity changes', () => {
-    fixture('role_admin');
+    fixture('role_admin2');
     const req = {user:{userId:'actor'}} as any;
     expect(getRequestPermissions(req).has('billing.confirm')).toBe(true);
     req.user = {userId:'other-student'};
@@ -117,7 +122,7 @@ describe('AUTH-13 explicit administrator boundaries', () => {
     expect(provisionAdministratorFromConsole('actor')).toBe(false);
   });
   it('fails closed if explicit administrator classification cannot be loaded', async () => {
-    const token = fixture('role_admin'); const original = database.queryOne;
+    const token = fixture('role_admin2'); const original = database.queryOne;
     vi.spyOn(database,'queryOne').mockImplementation((sql, params) => {
       if (sql.includes('SELECT r.name FROM user_roles')) throw Object.assign(new Error('synthetic role lookup failure'),{code:'SQLITE_IOERR'});
       return original(sql,params);
