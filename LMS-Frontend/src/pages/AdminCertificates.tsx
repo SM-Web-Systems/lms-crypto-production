@@ -156,14 +156,14 @@ type StatusFilter = 'all' | NftApplicationStatus;
 
 interface ApplicationsPanelProps {
   role: 'admin' | 'lecturer';
+  canConfirmPayment?: boolean;
+  canWaivePayment?: boolean;
 }
 
-export const ApplicationsPanel: React.FC<ApplicationsPanelProps> = ({ role }) => {
-  // Lecturers decide applications for their own courses (the API scopes the list); payments and issuing stay with admins.
+export const ApplicationsPanel: React.FC<ApplicationsPanelProps> = ({
+  role, canConfirmPayment = false, canWaivePayment = false,
+}) => {
   const adminActions = role === 'admin';
-  const { user } = useAuth();
-  const canConfirmPayment = adminActions && canManagePlatformBilling(user, 'billing.confirm');
-  const canWaivePayment = adminActions && canManagePlatformBilling(user, 'billing.waive');
   const [applications, setApplications] = useState<NftApplication[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -1019,6 +1019,7 @@ const IssuedCredentialsPanel: React.FC = () => {
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 const AdminCertificates: React.FC = () => {
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<ViewTab>('applications');
 
   return (
@@ -1059,7 +1060,11 @@ const AdminCertificates: React.FC = () => {
       </div>
 
       {activeTab === 'applications'
-        ? <ApplicationsPanel role="admin" />
+        ? <ApplicationsPanel
+            role="admin"
+            canConfirmPayment={canManagePlatformBilling(user, 'billing.confirm')}
+            canWaivePayment={canManagePlatformBilling(user, 'billing.waive')}
+          />
         : <IssuedCredentialsPanel />}
     </div>
   );
