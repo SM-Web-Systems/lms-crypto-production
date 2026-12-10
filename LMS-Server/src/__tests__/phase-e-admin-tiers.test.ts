@@ -81,7 +81,7 @@ function seedRbac(): void {
   const adminPerms = [
     'perm_course_view', 'perm_course_create', 'perm_course_manage',
     'perm_user_view_self', 'perm_user_view_all',
-    'perm_billing_view_own', 'perm_billing_view_all',
+    'perm_billing_view_own',
     'perm_system_view_audit_log',
   ];
   for (const pid of adminPerms) {
@@ -89,7 +89,7 @@ function seedRbac(): void {
   }
 
   // Admin-2: admin perms + manage_roles + assign_role
-  const admin2Perms = [...adminPerms, 'perm_system_manage_roles', 'perm_user_assign_role'];
+  const admin2Perms = [...adminPerms, 'perm_system_manage_roles', 'perm_user_assign_role', 'perm_billing_view_all'];
   for (const pid of admin2Perms) {
     execute('INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?)', ['role_admin2', pid]);
   }
