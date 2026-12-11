@@ -168,7 +168,7 @@ export function SupportAnalyticsPanel({ mine = false }: { mine?: boolean }) {
               </li>)}
             </ol>
             <div className="mt-2 flex justify-between border-t border-neutral-200 pt-2 text-xs text-neutral-600">
-              <span>{data.weekly[0]?.week}</span><span>{data.weekly.at(-1)?.week}</span>
+              <span>{data.weekly[0]?.week}</span><span>{data.weekly[data.weekly.length - 1]?.week}</span>
             </div>
           </figure>
           {!mine && <>
