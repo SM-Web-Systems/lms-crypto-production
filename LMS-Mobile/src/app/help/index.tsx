@@ -3,23 +3,28 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorBanner } from '@/components/ErrorBanner';
+import { SignedOutSupportLink } from '@/components/SignedOutSupportLink';
 import { LoadingView } from '@/components/LoadingView';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Screen } from '@/components/ui/Screen';
+import { useStartHelpVisit } from '@/context/HelpVisitContext';
 import { useAuth } from '@/context/AuthContext';
 import { useHelpRequest } from '@/hooks/useHelpRequest';
 import { supportService } from '@/services/supportService';
-import { mobileHome } from '@/utils/authorization';
+import { canUseRequesterSupport, mobileHome } from '@/utils/authorization';
 import { backOr } from '@/utils/navigation';
 
 export default function HelpCentreScreen() {
-  const { courseId } = useLocalSearchParams<{ courseId?: string }>();
+  useStartHelpVisit();
+  const { courseId, category: initialCategory } = useLocalSearchParams<{ courseId?: string; category?: string }>();
   const { user } = useAuth();
   const router = useRouter();
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('');
+  const [category, setCategory] = useState(typeof initialCategory === 'string' ? initialCategory : '');
+  const loadContact = useCallback(() => user ? Promise.resolve(null) : supportService.getContact(), [user]);
+  const contact = useHelpRequest(loadContact, 'Could not load support contact options.');
   const categories = useHelpRequest(supportService.getCategories, 'Could not load help categories.');
   const loadArticles = useCallback(
     () => supportService.searchArticles({ q: query || undefined, category: category || undefined }),
@@ -34,6 +39,18 @@ export default function HelpCentreScreen() {
       <Button label="Back" variant="ghost" fullWidth={false} className="self-start"
         onPress={() => backOr(router, mobileHome(user))} />
       <Text accessibilityRole="header" className="text-2xl font-bold text-neutral-900">Help Centre</Text>
+      {canUseRequesterSupport(user, 'support.view_own') || canUseRequesterSupport(user, 'support.create') ? (
+        <View className="gap-2">
+          {canUseRequesterSupport(user, 'support.view_own') ? <Button label="My tickets" variant="outline"
+            onPress={() => router.push('/help/tickets')} /> : null}
+          {canUseRequesterSupport(user, 'support.create') ? <Button label="Contact support" variant="outline"
+            onPress={() => router.push({ pathname: '/help/new', params: {
+              categoryId: categories.data?.find(item => item.slug === category)?.id,
+              ...(typeof courseId === 'string' ? { courseId } : {}),
+            } })} /> : null}
+        </View>
+      ) : null}
+      {!user && contact.data?.signedOutUrl ? <SignedOutSupportLink url={contact.data.signedOutUrl} /> : null}
       <Input label="Search help articles" accessibilityLabel="Search help articles" value={search}
         onChangeText={setSearch} onSubmitEditing={submitSearch} maxLength={200} returnKeyType="search" />
       <Button label="Search" onPress={submitSearch} />
@@ -58,7 +75,7 @@ export default function HelpCentreScreen() {
       {articles.data?.map(article => <Pressable key={article.id} accessibilityRole="link"
         className="min-h-[48px] justify-center rounded-xl border border-neutral-200 bg-white px-4 py-3 active:bg-neutral-100"
         onPress={() => router.push({
-          pathname: '/help/[slug]',
+          pathname: '/help/articles/[slug]',
           params: { slug: article.slug, ...(typeof courseId === 'string' ? { courseId } : {}) },
         })}>
         <Text className="font-semibold text-neutral-900">{article.title}</Text>

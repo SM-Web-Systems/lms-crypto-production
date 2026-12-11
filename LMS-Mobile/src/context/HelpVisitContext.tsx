@@ -21,11 +21,6 @@ export function HelpVisitProvider({ children }: { children: ReactNode }) {
     return session.current;
   }, []);
 
-  useEffect(() => {
-    // Public articles stay readable if session creation fails. The next vote can retry it.
-    void getHelpSessionId().catch(() => undefined);
-  }, [getHelpSessionId]);
-
   return <HelpVisitContext.Provider value={{ getHelpSessionId, recordedVotes: recordedVotes.current }}>
     {children}
   </HelpVisitContext.Provider>;
@@ -35,4 +30,12 @@ export function useHelpVisit() {
   const visit = useContext(HelpVisitContext);
   if (!visit) throw new Error('A Help Centre visit must be inside the help route.');
   return visit;
+}
+
+export function useStartHelpVisit() {
+  const { getHelpSessionId } = useHelpVisit();
+  useEffect(() => {
+    // Browsing stays available if session creation fails. A vote or ticket can retry it.
+    void getHelpSessionId().catch(() => undefined);
+  }, [getHelpSessionId]);
 }

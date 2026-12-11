@@ -2,7 +2,7 @@ import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-li
 import SignInScreen from '@/app/(auth)/sign-in';
 import HelpLayout from '@/app/help/_layout';
 import HelpCentreScreen from '@/app/help/index';
-import HelpArticleScreen from '@/app/help/[slug]';
+import HelpArticleScreen from '@/app/help/articles/[slug]';
 import api from '@/lib/api';
 
 jest.unmock('expo-router');
@@ -34,18 +34,19 @@ beforeEach(() => {
   failSearch = false;
   failArticle = false;
   failSession = false;
-  get.mockReset().mockImplementation(async (path, options) => {
+  get.mockReset().mockImplementation(async (path) => {
+    if (path === '/help/contact') return response({ signedOutUrl: null, accessLoginEnabled: false });
     if (path === '/help/categories') return response([courses]);
-    if (path === '/help/articles') {
-      if (failSearch) throw new Error('Help search is unavailable.');
-      return response((options?.params as { q?: string } | undefined)?.q ? [] : [lessons, quizzes]);
-    }
     if (failArticle) throw new Error('Could not read article.');
     const article = [lessons, quizzes].find(item => path === `/help/articles/${item.slug}`);
     if (!article) throw new Error(`Unexpected GET ${path}`);
     return response({ ...article, bodyHtml });
   });
   post.mockReset().mockImplementation(async (path, payload) => {
+    if (path === '/help/articles/search') {
+      if (failSearch) throw new Error('Help search is unavailable.');
+      return response((payload as { q?: string } | undefined)?.q ? [] : [lessons, quizzes]);
+    }
     if (path === '/help/sessions') {
       if (failSession) throw new Error('Session creation is unavailable.');
       return response({ id: 'opaque-session' });
@@ -60,7 +61,7 @@ function renderHelp(initialUrl: string) {
     '(auth)/sign-in': SignInScreen,
     'help/_layout': HelpLayout,
     'help/index': HelpCentreScreen,
-    'help/[slug]': HelpArticleScreen,
+    'help/articles/[slug]': HelpArticleScreen,
   }, { initialUrl });
 }
 
@@ -76,7 +77,7 @@ it('opens public Help from the actual sign-in screen and returns to sign-in', as
 it('keeps course context on article navigation and renders the article', async () => {
   const courseVisit = renderHelp('/help?courseId=course-123');
   fireEvent.press(await screen.findByRole('link', { name: lessons.title }));
-  expect(courseVisit.getPathname()).toBe('/help/lessons');
+  expect(courseVisit.getPathname()).toBe('/help/articles/lessons');
   expect(courseVisit.getSearchParams()).toMatchObject({ courseId: 'course-123' });
   expect(await screen.findByRole('header', { name: lessons.title })).toBeTruthy();
   const reader = screen.UNSAFE_getByType('WebView' as never);
@@ -89,9 +90,8 @@ it('shows loading, empty results and a retryable error for the selected search',
   expect(screen.getByText('Loading articles…')).toBeTruthy();
   await screen.findByText(lessons.title);
   fireEvent.press(await screen.findByRole('button', { name: courses.name }));
-  await waitFor(() => expect(get).toHaveBeenLastCalledWith('/help/articles', {
-    headers: publicHeaders, params: { q: undefined, category: courses.slug },
-  }));
+  await waitFor(() => expect(post).toHaveBeenLastCalledWith('/help/articles/search',
+    { q: undefined, category: courses.slug }, { headers: publicHeaders }));
 
   failSearch = true;
   await screen.findByText(lessons.title);
@@ -102,9 +102,8 @@ it('shows loading, empty results and a retryable error for the selected search',
   failSearch = false;
   fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
   expect(await screen.findByText('No articles found')).toBeTruthy();
-  expect(get).toHaveBeenLastCalledWith('/help/articles', {
-    headers: publicHeaders, params: { q: 'something missing', category: courses.slug },
-  });
+  expect(post).toHaveBeenLastCalledWith('/help/articles/search',
+    { q: 'something missing', category: courses.slug }, { headers: publicHeaders });
 });
 
 it('reuses one anonymous session across article votes and leaves contact inactive', async () => {
@@ -123,7 +122,7 @@ it('reuses one anonymous session across article votes and leaves contact inactiv
   fireEvent.press(screen.getByRole('button', { name: 'Back' }));
   fireEvent.press(await screen.findByRole('link', { name: lessons.title }));
   expect(await screen.findByText('Thanks for your feedback.')).toBeTruthy();
-  expect(post.mock.calls).toEqual([
+  expect(post.mock.calls.filter(([path]) => path !== '/help/articles/search')).toEqual([
     ['/help/sessions', undefined, { headers: publicHeaders }],
     ['/help/articles/lessons/vote', { helpful: false, helpSessionId: 'opaque-session' }, { headers: publicHeaders }],
     ['/help/articles/quizzes/vote', { helpful: true, helpSessionId: 'opaque-session' }, { headers: publicHeaders }],
@@ -133,7 +132,7 @@ it('reuses one anonymous session across article votes and leaves contact inactiv
 it('opens a signed-out article deep link and recovers article and session requests independently', async () => {
   failArticle = true;
   failSession = true;
-  const app = renderHelp('/help/lessons?courseId=course-123');
+  const app = renderHelp('/help/articles/lessons?courseId=course-123');
   expect(await screen.findByText('Could not read article.')).toBeTruthy();
   failArticle = false;
   fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
