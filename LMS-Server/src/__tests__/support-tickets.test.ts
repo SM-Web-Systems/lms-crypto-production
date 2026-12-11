@@ -1,3 +1,4 @@
+import { createECDH, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import request from 'supertest';
@@ -11,6 +12,8 @@ import { seedHelpCenter } from '../scripts/seedHelpCenter.js';
 import { supportCalendarKey, supportDeadline } from '../services/supportBusinessHours.js';
 import { enqueueSupportEvent, supportEmailCanBeDelivered } from '../services/supportNotificationService.js';
 import { processEmailRetryQueue } from '../services/emailRetryWorker.js';
+import { processPushOutbox, type PushMessage } from '../services/pushDeliveryService.js';
+import { processWebPushOutbox } from '../services/webPushService.js';
 
 const { sendMail } = vi.hoisted(() => ({ sendMail: vi.fn() }));
 vi.mock('nodemailer', () => {
@@ -301,6 +304,65 @@ describe('support notification delivery', () => {
     db.prepare('DELETE FROM course_tas WHERE course_id = ? AND user_id = ?').run('alpha', 'ta');
     expect(supportEmailCanBeDelivered(delivery.email_outbox_id, 'support_ticket', delivery.recipient)).toBe(false);
     await request(app).get('/api/v1/notifications/' + delivery.notification_id).set(auth('ta')).expect(404);
+  });
+
+  it('deduplicates push fan-out and rechecks ticket scope before native and web delivery', async () => {
+    const projectId = 'a1111111-1111-4111-8111-111111111111';
+    const vapid = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' });
+    const publicKey = Buffer.concat([Buffer.from([4]), Buffer.from(vapid.x!, 'base64url'), Buffer.from(vapid.y!, 'base64url')]);
+    vi.stubEnv('PUSH_NOTIFICATIONS_ENABLED', 'true');
+    vi.stubEnv('EXPO_PUSH_PROJECT_ID', projectId);
+    vi.stubEnv('EXPO_PUSH_ACCESS_TOKEN', 'synthetic-expo-access-token');
+    vi.stubEnv('WEB_PUSH_ENABLED', 'true');
+    vi.stubEnv('WEB_PUSH_VAPID_PUBLIC_KEY', publicKey.toString('base64url'));
+    vi.stubEnv('WEB_PUSH_VAPID_PRIVATE_KEY', vapid.d!);
+    vi.stubEnv('WEB_PUSH_SUBJECT', 'mailto:ops@test.invalid');
+    try {
+      const staffAuth = auth('ta');
+      const installationId = randomUUID();
+      await request(app).put('/api/v1/notifications/push/installation').set(staffAuth).send({
+        installationId, credential: 'a'.repeat(64), generation: 1, projectId, platform: 'ios',
+        expoToken: 'ExpoPushToken[synthetic-device]',
+      }).expect(200);
+      const browser = createECDH('prime256v1');
+      browser.generateKeys();
+      await request(app).put('/api/v1/notifications/push/web/subscription').set(staffAuth).send({
+        endpoint: 'https://web.push.apple.com/synthetic-subscription',
+        keys: { p256dh: browser.getPublicKey().toString('base64url'), auth: randomBytes(16).toString('base64url') },
+      }).expect(200);
+
+      const firstId = (await intake().expect(201)).body.data.id;
+      const firstEvent = events(firstId).find(item => item.type === 'created')!;
+      const [firstDelivery] = deliveries(firstEvent.id);
+      enqueueSupportEvent(String(firstEvent.id));
+      for (const table of ['push_outbox', 'web_push_outbox']) {
+        expect(db.prepare('SELECT notification_id FROM ' + table).all()).toEqual([{ notification_id: firstDelivery.notification_id }]);
+      }
+      const provider = {
+        send: vi.fn(async (_message: PushMessage) => ({ status: 'ok' as const, id: 'synthetic-provider-receipt' })),
+        receipt: vi.fn(async () => null),
+      };
+      const transport = { send: vi.fn(async () => ({ status: 201 })) };
+      await processPushOutbox({ provider });
+      await processWebPushOutbox({ transport });
+      expect(provider.send).toHaveBeenCalledTimes(1);
+      expect(provider.send.mock.calls[0][0].data).toEqual({ notificationId: firstDelivery.notification_id, installationId, generation: 1 });
+      expect(transport.send).toHaveBeenCalledTimes(1);
+
+      const secondId = (await intake().expect(201)).body.data.id;
+      const [secondDelivery] = deliveries(events(secondId).find(item => item.type === 'created')!.id);
+      db.prepare("DELETE FROM course_tas WHERE course_id = 'alpha' AND user_id = 'ta'").run();
+      await processPushOutbox({ provider });
+      await processWebPushOutbox({ transport });
+      expect(provider.send).toHaveBeenCalledTimes(1);
+      expect(transport.send).toHaveBeenCalledTimes(1);
+      for (const table of ['push_outbox', 'web_push_outbox']) {
+        expect(db.prepare('SELECT state FROM ' + table + ' WHERE notification_id = ?').get(secondDelivery.notification_id))
+          .toEqual({ state: 'cancelled' });
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('sends a queued email once, reclaims stale support delivery, and abandons revoked recipients', async () => {
