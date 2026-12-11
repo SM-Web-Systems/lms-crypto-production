@@ -8,6 +8,7 @@
 
 import { isWriterHoldActive } from './writerHold.js';
 import logger from '../utils/logger.js';
+import { supportDigestType, supportEmailCanBeDelivered, supportNotificationType } from './supportNotificationService.js';
 
 export interface RetryResult {
   retried: number;
@@ -22,6 +23,8 @@ interface OutboxEntry {
   recipient: string;
   subject: string;
   html_body: string;
+  status: 'pending' | 'failed' | 'sending';
+  last_attempt_at: string | null;
   retry_count: number;
   max_retries: number;
 }
@@ -36,12 +39,16 @@ export async function processEmailRetryQueue(): Promise<RetryResult> {
   const result: RetryResult = { retried: 0, succeeded: 0, abandoned: 0 };
 
   const entries = db.prepare(`
-    SELECT id, email_type, recipient, subject, html_body, retry_count, max_retries
+    SELECT id, email_type, recipient, subject, html_body, status, last_attempt_at, retry_count, max_retries
     FROM email_outbox
-    WHERE status = 'failed'
-      AND retry_count < max_retries
-      AND (last_attempt_at IS NULL OR last_attempt_at < datetime('now', '-5 minutes'))
-  `).all() as OutboxEntry[];
+    WHERE retry_count < max_retries
+      AND (
+        (status = 'failed' AND (last_attempt_at IS NULL OR last_attempt_at < datetime('now', '-5 minutes')))
+        OR (email_type IN (?, ?) AND (
+          status = 'pending' OR (status = 'sending' AND last_attempt_at < datetime('now', '-20 minutes'))
+        ))
+      )
+  `).all(supportNotificationType, supportDigestType) as OutboxEntry[];
 
   if (entries.length === 0) return result;
 
@@ -69,11 +76,16 @@ export async function processEmailRetryQueue(): Promise<RetryResult> {
     const claimed = db.prepare(`
       UPDATE email_outbox
       SET status = 'sending', last_attempt_at = datetime('now')
-      WHERE id = ? AND status = 'failed' AND retry_count = ?
-    `).run(entry.id, entry.retry_count);
+      WHERE id = ? AND status = ? AND retry_count = ? AND last_attempt_at IS ?
+    `).run(entry.id, entry.status, entry.retry_count, entry.last_attempt_at);
 
     if (claimed.changes === 0) continue;
 
+    if (!supportEmailCanBeDelivered(entry.id, entry.email_type, entry.recipient)) {
+      db.prepare("UPDATE email_outbox SET status = 'abandoned', abandoned_at = datetime('now'), error_message = 'recipient_inactive' WHERE id = ?").run(entry.id);
+      result.abandoned++;
+      continue;
+    }
     result.retried++;
 
     try {

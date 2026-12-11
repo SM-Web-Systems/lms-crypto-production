@@ -230,7 +230,7 @@ describe('CohortManagement', () => {
     });
     const user = userEvent.setup();
 
-    render(<CohortManagement courses={sampleCourses} />);
+    render(<CohortManagement courses={sampleCourses} canRequestPlatformPayment />);
     await waitFor(() => expect(screen.getByText('Paid Cohort')).toBeInTheDocument());
 
     await user.click(screen.getByText('Paid Cohort'));

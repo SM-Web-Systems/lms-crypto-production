@@ -21,6 +21,11 @@ describe('ssoReturn', () => {
     '/sponsor/rewards',
     '/settings/notifications',
     '/messages',
+    '/support/new',
+    '/support/tickets',
+    '/support/tickets/ticket-123?rate=1',
+    '/support/queue',
+    '/support/queue/ticket-123',
   ])('keeps the in-app deep link %s', (path) => {
     rememberSsoReturn(path, 1000);
     expect(takeSsoReturn(2000)).toBe(path);
@@ -36,6 +41,8 @@ describe('ssoReturn', () => {
     '/verify/abc',
     '/',
     '/studentx/profile',
+    '/support/unknown',
+    '/support/queue/ticket-123/extra',
     '/student/../login',
     '/student/%2e%2e/login',
     'javascript:alert(1)',

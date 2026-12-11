@@ -33,7 +33,7 @@ function fixture(roleId = 'role_sponsor', extras = false) {
 }
 
 describe('AUTH-13 explicit administrator boundaries', () => {
-  it.each(['role_admin','role_admin2','role_super_admin'])('preserves %s access with explicit current grants', async role => {
+  it.each(['role_admin2','role_super_admin'])('preserves %s access with explicit current grants', async role => {
     const token = fixture(role);
     expect((await request(app).get('/api/v1/admin/payments').auth(token,{type:'bearer'})).body.data.payments).toHaveLength(2);
     expect((await request(app).get('/api/v1/payments/other-payment/status').auth(token,{type:'bearer'})).status).toBe(200);
@@ -59,11 +59,24 @@ describe('AUTH-13 explicit administrator boundaries', () => {
     expect((await request(app).delete('/api/v1/courses/course').auth(token,{type:'bearer'})).status).toBe(403);
     expect(db.prepare("SELECT id FROM courses WHERE id='course'").get()).toBeDefined();
   });
-  it.each(['confirm','waive','refund'])('requires administrator identity for global payment %s', async operation => {
-    const token = fixture('role_sponsor',true);
+  it.each(['role_sponsor','role_admin'])('denies global payment operations for %s even with delegated billing grants', async role => {
+    const token = fixture(role,true);
     db.prepare("UPDATE payments SET status='pending' WHERE id='other-payment'").run();
-    expect((await request(app).post(`/api/v1/admin/payments/other-payment/${operation}`).auth(token,{type:'bearer'}).send({})).status).toBe(403);
+    for (const operation of ['confirm','waive','refund']) {
+      await request(app).post(`/api/v1/admin/payments/other-payment/${operation}`).auth(token,{type:'bearer'}).send({}).expect(403);
+    }
+    await request(app).put('/api/v1/admin/courses/course/pricing').auth(token,{type:'bearer'}).send({ priceCents: 200 }).expect(403);
+    await request(app).get('/api/v1/admin/cohort-payments').auth(token,{type:'bearer'}).expect(403);
+    await request(app).get('/api/v1/admin/cohorts/other/pay/quote').auth(token,{type:'bearer'}).expect(403);
+    await request(app).post('/api/v1/admin/cohorts/other/pay').auth(token,{type:'bearer'}).expect(403);
     expect(db.prepare("SELECT status FROM payments WHERE id='other-payment'").get()).toEqual({status:'pending'});
+  });
+  it('allows plain Admin to read only their own payment data', async () => {
+    const token = fixture('role_admin');
+    db.prepare("UPDATE payments SET user_id='actor' WHERE id='own-payment'").run();
+    await request(app).get('/api/v1/admin/payments').auth(token,{type:'bearer'}).expect(403);
+    await request(app).get('/api/v1/payments/other-payment/status').auth(token,{type:'bearer'}).expect(403);
+    await request(app).get('/api/v1/payments/own-payment/status').auth(token,{type:'bearer'}).expect(200);
   });
   it.each(['role_sponsor','role_admin'])('preserves a %s creator access to its new course with course.delete', async role => {
     const token = fixture(role,true);
@@ -101,7 +114,7 @@ describe('AUTH-13 explicit administrator boundaries', () => {
     expect((await request(boundary).get('/')).status).toBe(403);
   });
   it('rebinds the permission cache when request identity changes', () => {
-    fixture('role_admin');
+    fixture('role_admin2');
     const req = {user:{userId:'actor'}} as any;
     expect(getRequestPermissions(req).has('billing.confirm')).toBe(true);
     req.user = {userId:'other-student'};
@@ -117,7 +130,7 @@ describe('AUTH-13 explicit administrator boundaries', () => {
     expect(provisionAdministratorFromConsole('actor')).toBe(false);
   });
   it('fails closed if explicit administrator classification cannot be loaded', async () => {
-    const token = fixture('role_admin'); const original = database.queryOne;
+    const token = fixture('role_admin2'); const original = database.queryOne;
     vi.spyOn(database,'queryOne').mockImplementation((sql, params) => {
       if (sql.includes('SELECT r.name FROM user_roles')) throw Object.assign(new Error('synthetic role lookup failure'),{code:'SQLITE_IOERR'});
       return original(sql,params);

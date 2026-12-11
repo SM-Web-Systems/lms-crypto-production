@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
-import { hasCapability, canAccessPath } from '../utils/authorization';
+import { canAccessPath, canManagePlatformBilling, hasCapability } from '../utils/authorization';
 import { useData } from '../context/DataContext';
 import { useSubmissionCounts } from '../context/useSubmissionCounts';
 import { validateBuildSha, getShortSha } from '../utils/buildInfo';
@@ -33,6 +33,7 @@ import { QuizAnalyticsPanel } from '../components/QuizAnalyticsPanel';
 import { PricingManagement } from '../components/PricingManagement';
 import { RbacAdminPanel } from '../components/RbacAdminPanel';
 import { PaymentAnalyticsPanel } from '../components/PaymentAnalyticsPanel';
+import { SupportAnalyticsPanel } from '../components/SupportAnalyticsPanel';
 import { TenantAdminPanel } from '../components/TenantAdminPanel';
 import { EmailTemplatePanel } from '../components/EmailTemplatePanel';
 import { BroadcastPanel } from '../components/BroadcastPanel';
@@ -69,6 +70,7 @@ const AdminDashboard: React.FC = () => {
   const canReadStudents = hasCapability(user, 'user.manage');
   const canGrade = hasCapability(user, 'course.grade');
   const canAudit = hasCapability(user, 'system.view_audit_log');
+  const canReadPlatformBilling = canAudit && canManagePlatformBilling(user, 'billing.view_all');
   const {
     students,
     studentsPagination,
@@ -180,6 +182,14 @@ const AdminDashboard: React.FC = () => {
 
   const quickActions = [
     {
+      to: '/support/queue',
+      title: 'Support queue',
+      blurb: 'Review helpdesk tickets',
+      icon: FileText,
+      gradient: 'from-sky-100/80 via-white to-neutral-50',
+      iconBg: 'bg-sky-500/15 text-primary-dark',
+    },
+    {
       to: '/admin/students',
       title: 'Students',
       blurb: 'Roster & accounts',
@@ -255,11 +265,12 @@ const AdminDashboard: React.FC = () => {
 
   const managementPanels = <>
       {hasCapability(user, 'system.view_audit_log') && <QuizAnalyticsPanel />}
-      {hasCapability(user, 'system.view_audit_log') && hasCapability(user, 'billing.confirm') && <PricingManagement />}
+      {canAudit && canManagePlatformBilling(user, 'billing.confirm') && <PricingManagement />}
       {hasCapability(user, 'system.manage_roles') && <RbacAdminPanel />}
-      {hasCapability(user, 'system.view_audit_log') && <PaymentAnalyticsPanel />}
+      {canReadPlatformBilling && <PaymentAnalyticsPanel />}
+      {hasCapability(user, 'support.manage') && <SupportAnalyticsPanel />}
       {hasCapability(user, 'system.view_audit_log') && <CohortInsightsPanel />}
-      {hasCapability(user, 'system.view_audit_log') && <SponsorROIPanel />}
+      {canReadPlatformBilling && <SponsorROIPanel />}
       {hasCapability(user, 'tenant.manage') && <TenantAdminPanel />}
       {hasCapability(user, 'email.manage') && <EmailTemplatePanel />}
       {hasCapability(user, 'notification.broadcast') && <BroadcastPanel />}

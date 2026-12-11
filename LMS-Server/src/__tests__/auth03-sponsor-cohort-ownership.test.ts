@@ -379,7 +379,8 @@ describe('AUTH-03: Sponsor Cohort Ownership', () => {
     expect(cohortIds).not.toContain(cohortB);
   });
 
-  it('AUTH03-20: Admin sees full spending report', async () => {
+  it('AUTH03-20: Extended Admin sees full spending report', async () => {
+    db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(adminUser.userId, 'role_admin2');
     const res = await request(app)
       .get('/api/v1/admin/cohorts/spending-report')
       .set('Authorization', `Bearer ${adminToken}`);

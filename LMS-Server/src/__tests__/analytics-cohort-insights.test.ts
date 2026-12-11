@@ -35,6 +35,7 @@ function seedAnalyticsData() {
   db.prepare(
     `INSERT INTO users (id, name, email, password_hash, role) VALUES (?, 'Admin Analytics', ?, ?, 'admin')`,
   ).run(adminId, `admin-an-${adminId}@test.com`, HASH);
+  db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(adminId, 'role_admin2');
 
   db.prepare(
     `INSERT INTO users (id, name, email, password_hash, role) VALUES (?, 'Sponsor One', ?, ?, 'admin')`,

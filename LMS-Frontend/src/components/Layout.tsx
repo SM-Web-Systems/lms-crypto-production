@@ -117,12 +117,14 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const navigationMap: Record<string, Array<{ name: string; path: string; icon: typeof LayoutDashboard }>> = {
     admin: [
       { name: 'Dashboard', path: '/admin', icon: LayoutDashboard },
+      { name: 'Support queue', path: '/support/queue', icon: BookOpen },
       { name: 'Students', path: '/admin/students', icon: Users },
       { name: 'Submissions', path: '/admin/submissions', icon: FileText },
       { name: 'Course', path: '/admin/course', icon: BookOpen },
       { name: 'Quizzes', path: '/admin/quizzes', icon: ClipboardList },
       { name: 'Resources', path: '/admin/documents', icon: BookOpen },
       { name: 'Certificates', path: '/admin/certificates', icon: Award },
+      { name: 'Help articles', path: '/admin/help/articles', icon: BookOpen },
       { name: 'Rewards to authorize', path: '/admin/rewards', icon: Gift },
       { name: 'Platform credit', path: '/admin/platform-credit', icon: CreditCard },
       { name: 'Sponsor Portal', path: '/admin/sponsor', icon: Tag },
@@ -135,6 +137,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     ],
     lecturer: [
       { name: 'Dashboard', path: '/lecturer', icon: LayoutDashboard },
+      { name: 'Support queue', path: '/support/queue', icon: BookOpen },
       { name: 'Course Editor', path: '/lecturer/course', icon: BookOpen },
       { name: 'Quizzes', path: '/lecturer/quizzes', icon: ClipboardList },
       { name: 'Submissions', path: '/lecturer/submissions', icon: FileText },
@@ -145,6 +148,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     ],
     'teaching-assistant': [
       { name: 'Dashboard', path: '/ta', icon: LayoutDashboard },
+      { name: 'Support queue', path: '/support/queue', icon: BookOpen },
       ...sharedPartnerNav,
     ],
     sponsor: [
@@ -293,6 +297,8 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             <GlobalSearchBar />
           </div>
           <div className="flex items-center gap-3 sm:gap-4">
+            <Link to="/help" className="inline-flex min-h-11 items-center font-medium text-primary-dark hover:underline">Help</Link>
+            {canAccessPath(user, "/support/tickets") && <Link to="/support/tickets" className="hidden min-h-11 items-center font-medium text-primary-dark hover:underline sm:inline-flex">My tickets</Link>}
             <NotificationBell />
             <div className="relative" ref={userMenuRef}>
               <button
@@ -317,6 +323,11 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                   <Link to="/profile" className="flex items-center gap-2 px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50 focus:bg-neutral-50 focus:outline-none">
                     <User className="h-4 w-4" aria-hidden />Profile
                   </Link>
+                  {canAccessPath(user, '/support/tickets') && (
+                    <Link to="/support/tickets" className="flex min-h-11 items-center gap-2 px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50 focus:bg-neutral-50 focus:outline-none sm:hidden">
+                      <BookOpen className="h-4 w-4" aria-hidden />My tickets
+                    </Link>
+                  )}
                   <Link to="/settings/notifications" className="flex items-center gap-2 px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50 focus:bg-neutral-50 focus:outline-none">
                     <Bell className="h-4 w-4" aria-hidden />Notification settings
                   </Link>

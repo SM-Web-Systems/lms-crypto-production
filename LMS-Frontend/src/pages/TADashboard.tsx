@@ -4,7 +4,9 @@
  */
 
 import React, { useEffect, useState, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
+import { canAccessPath } from '../utils/authorization';
 import { taService, type TACourse, type TASubmission } from '../services/taService';
 import { submissionsService } from '../services/submissionsService';
 import { Card, CardContent } from '../components/Card';
@@ -22,6 +24,8 @@ import {
   Undo2,
 } from 'lucide-react';
 import { getErrorMessage } from '../utils/apiError';
+import { hasCapability } from '../utils/authorization';
+import { SupportAnalyticsPanel } from '../components/SupportAnalyticsPanel';
 
 const TADashboard: React.FC = () => {
   const { user } = useAuth();
@@ -103,6 +107,7 @@ const TADashboard: React.FC = () => {
 
   return (
     <div className="pb-10 space-y-6">
+      {hasCapability(user, 'support.course_queue') && <SupportAnalyticsPanel mine />}
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -115,10 +120,13 @@ const TADashboard: React.FC = () => {
             Grade submissions and assist instructors with course management.
           </p>
         </div>
-        <Button variant="outline" size="sm" type="button" onClick={loadCourses}>
-          <RefreshCw className="h-4 w-4 mr-1.5" aria-hidden />
-          Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          {canAccessPath(user, '/support/queue') && <Link to="/support/queue" className="font-medium text-primary-dark underline">Support queue</Link>}
+          <Button variant="outline" size="sm" type="button" onClick={loadCourses}>
+            <RefreshCw className="h-4 w-4 mr-1.5" aria-hidden />
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {error && (

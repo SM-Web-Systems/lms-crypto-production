@@ -4,7 +4,7 @@
  * A1-RENAME-1: After seed, role name = 'super-student' (not 'supporter-student')
  * A1-RENAME-2: Existing user_roles referencing role_supporter_student still work
  * A1-RENAME-3: ROLE_PRIVILEGE_LEVEL has 'super-student' key
- * A2-PERM-1:  76 permissions exist after seedRbacData()
+ * A2-PERM-1:  100 permissions exist after seedRbacData()
  * A2-PERM-2:  role_parent has student_wallet.read_assigned + write_assigned
  * A2-PERM-3:  role_teacher does NOT have student_wallet.*
  * A2-PERM-4:  Each new permission assigned to correct roles
@@ -16,7 +16,7 @@ import { describe, it, expect } from 'vitest';
 import './setup.js';
 import request from 'supertest';
 import app from '../app.js';
-import { db, query, queryOne, execute } from '../config/database.js';
+import { db, query, queryOne, execute, seedRbacData } from '../config/database.js';
 import { v4 as uuidv4 } from 'uuid';
 
 describe('A1: Supporter-Student → Super-Student Rename', () => {
@@ -60,14 +60,52 @@ describe('A1: Supporter-Student → Super-Student Rename', () => {
 });
 
 describe('A2: New Permissions + Role Mappings', () => {
-  it('A2-PERM-1: 93 permissions exist after seedRbacData()', () => {
+  it('A2-PERM-1: 100 permissions exist after seedRbacData()', () => {
     const count = queryOne<{ cnt: number }>('SELECT COUNT(*) as cnt FROM permissions');
     // Original: 64, Phase A adds 15 = 79, Reward granular adds 7 = 86, R13 adds reward.release = 87
     // N15 adds reward.refund_review + reward.refund_resolve = 89
     // Account deletion adds privacy.view_deleted_identity = 90
     // DM soft-delete adds message.delete_own + message.delete_any + message.view_deleted = 93
-    // Forum soft-delete adds forum.view_deleted = 94
-    expect(count!.cnt).toBe(94);
+    // Forum soft-delete adds forum.view_deleted = 94, and helpdesk adds six = 100
+    expect(count!.cnt).toBe(100);
+  });
+
+  it('assigns support capabilities only to their intended built-in roles', () => {
+    const topTiers = ['role_admin2', 'role_super_admin'];
+    const rolesFor = (permission: string) => query<{ role_id: string }>(
+      'SELECT rp.role_id FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE p.name = ? ORDER BY rp.role_id',
+      [permission],
+    ).map(row => row.role_id);
+    const builtInRoles = query<{ id: string }>('SELECT id FROM roles WHERE is_system = 1 ORDER BY id').map(row => row.id);
+
+    expect(rolesFor('support.create')).toEqual(builtInRoles);
+    expect(rolesFor('support.view_own')).toEqual(builtInRoles);
+    expect(rolesFor('support.course_queue')).toEqual(['role_instructor', 'role_ta']);
+    expect(rolesFor('support.system_queue')).toEqual(['role_admin', ...topTiers]);
+    expect(rolesFor('support.manage')).toEqual(topTiers);
+    expect(rolesFor('support.billing_queue')).toEqual(topTiers);
+    expect(rolesFor('billing.view_all')).toEqual(['role_admin2', 'role_sponsor', 'role_super_admin']);
+    expect(rolesFor('billing.confirm')).toEqual(topTiers);
+    expect(rolesFor('billing.waive')).toEqual(topTiers);
+    expect(rolesFor('billing.view_own')).toContain('role_admin');
+  });
+
+  it('converges on the fresh grants when seeding a pre-helpdesk catalog twice', () => {
+    const grants = () => query(
+      'SELECT role_id, permission_id FROM role_permissions ORDER BY role_id, permission_id',
+    );
+    const fresh = grants();
+    db.exec(`
+      DELETE FROM permissions WHERE category = 'support';
+      INSERT INTO role_permissions (role_id, permission_id) VALUES
+        ('role_admin', 'perm_billing_view_all'),
+        ('role_admin', 'perm_billing_confirm'),
+        ('role_admin', 'perm_billing_waive');
+    `);
+    seedRbacData();
+    expect(grants()).toEqual(fresh);
+    seedRbacData();
+    expect(grants()).toEqual(fresh);
   });
 
   it('A2-PERM-2: role_parent has student_wallet.read_assigned + write_assigned', () => {

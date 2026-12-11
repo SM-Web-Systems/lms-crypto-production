@@ -757,6 +757,10 @@ const StudentCourse: React.FC = () => {
               <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
               All courses
             </button>
+            <Link to={`/help?courseId=${encodeURIComponent(selectedCourse.id)}`} state={{ pagePath: "/student/course" }}
+              className="ml-3 inline-flex min-h-11 items-center font-semibold text-primary-dark underline">
+              Get help
+            </Link>
           </div>
 
           <ArchivedCourseBanner course={selectedCourse} />

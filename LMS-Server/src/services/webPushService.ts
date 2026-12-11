@@ -13,6 +13,7 @@ import { verifyToken } from '../config/jwt.js';
 import { isWriterHoldActive } from './writerHold.js';
 import { disableInEffectSql } from './accountStatusService.js';
 import logger from '../utils/logger.js';
+import { supportNotificationCanBeDelivered } from './supportNotificationService.js';
 
 export class WebPushError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
@@ -200,7 +201,9 @@ export async function processWebPushOutbox(options: { transport?: WebPushTranspo
   for (let index = 0; index < Math.min(50, options.limit ?? 20); index++) {
     if (isWriterHoldActive() || options.shouldContinue?.() === false) break;
     const now = clock(); const row = claim(now); if (!row) break;
-    const target = destination(row, now);
+    const notification = db.prepare('SELECT type FROM notifications WHERE id = ?').get(row.notification_id) as { type: string } | undefined;
+    const target = notification && supportNotificationCanBeDelivered(row.notification_id, notification.type)
+      ? destination(row, now) : undefined;
     if (!target || row.expires_at <= now || !isAllowedEndpoint(target.endpoint)) {
       finish(row, 'cancelled', row.expires_at <= now ? 'DeliveryExpired' : 'binding_inactive', now); continue;
     }

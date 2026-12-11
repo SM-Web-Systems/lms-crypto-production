@@ -17,12 +17,13 @@ import { makeToken } from './helpers/auth.js';
 
 const HASH = bcrypt.hashSync('password123', 4);
 
-function seedUser(role: 'admin' | 'student', suffix: string) {
+function seedUser(role: 'admin' | 'student', suffix: string, rbacRole?: string) {
   const userId = uuidv4();
   db.exec(`
     INSERT INTO users (id, name, email, password_hash, role)
     VALUES ('${userId}', 'ANA User ${suffix}', 'ana-${suffix}@test.com', '${HASH}', '${role}');
   `);
+  if (rbacRole) db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(userId, rbacRole);
   return userId;
 }
 
@@ -75,9 +76,24 @@ describe('GET /api/v1/analytics/payments', () => {
     expect(res.status).toBe(403);
   });
 
+  it.each([undefined, 'role_sponsor'])('denies plain Admin payment reports with additional role %s', async rbacRole => {
+    const email = 'ana-plain-admin@test.com';
+    const userId = seedUser('admin', 'plain-admin', rbacRole);
+    const token = makeToken({ userId, email, role: 'admin' });
+    await request(app).get('/api/v1/analytics/dashboard').auth(token, { type: 'bearer' }).expect(200);
+    await request(app).get('/api/v1/analytics/payments').auth(token, { type: 'bearer' }).expect(403);
+    await request(app).get('/api/v1/analytics/sponsors/roi?format=csv').auth(token, { type: 'bearer' }).expect(403);
+  });
+
+  it('allows Super Admin to read payment analytics', async () => {
+    const userId = seedUser('admin', 'super-admin', 'role_super_admin');
+    const token = makeToken({ userId, email: 'ana-super-admin@test.com', role: 'admin' });
+    await request(app).get('/api/v1/analytics/payments').auth(token, { type: 'bearer' }).expect(200);
+  });
+
   // ANA-BE-1: Revenue totals
   it('ANA-BE-1 — returns correct revenue totals (confirmed + waived only)', async () => {
-    const adminId = seedUser('admin', uuidv4().slice(0, 8));
+    const adminId = seedUser('admin', uuidv4().slice(0, 8), 'role_admin2');
     const token = makeToken({ userId: adminId, email: `ana-${adminId.slice(0, 8)}@test.com`, role: 'admin' });
     const courseId = seedCourse('Revenue Test', `ANA1-${uuidv4().slice(0, 6)}`);
 
@@ -103,7 +119,7 @@ describe('GET /api/v1/analytics/payments', () => {
 
   // ANA-BE-2: Revenue by course
   it('ANA-BE-2 — revenue by course breakdown matches seeded data', async () => {
-    const adminId = seedUser('admin', uuidv4().slice(0, 8));
+    const adminId = seedUser('admin', uuidv4().slice(0, 8), 'role_admin2');
     const token = makeToken({ userId: adminId, email: `ana-${adminId.slice(0, 8)}@test.com`, role: 'admin' });
     const code = `ANA2-${uuidv4().slice(0, 6)}`;
     const courseId = seedCourse('Course By Revenue', code);
@@ -125,7 +141,7 @@ describe('GET /api/v1/analytics/payments', () => {
 
   // ANA-BE-3: Revenue by method
   it('ANA-BE-3 — revenue by method breakdown matches seeded data', async () => {
-    const adminId = seedUser('admin', uuidv4().slice(0, 8));
+    const adminId = seedUser('admin', uuidv4().slice(0, 8), 'role_admin2');
     const token = makeToken({ userId: adminId, email: `ana-${adminId.slice(0, 8)}@test.com`, role: 'admin' });
     const courseId = seedCourse('Method Test', `ANA3-${uuidv4().slice(0, 6)}`);
     seedPayment(adminId, courseId, 4000, 'confirmed', 'stellar_xlm');

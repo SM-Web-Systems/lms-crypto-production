@@ -155,6 +155,7 @@ describe('Payment Edge Cases — Refund Guards', () => {
   // PAY-B28: Refund of already-refunded payment
   it('PAY-B28 — refund of already-refunded payment returns 400', async () => {
     const adminId = seedUser('admin', 'b28-admin');
+    db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(adminId, 'role_admin2');
     const studentId = seedUser('student', 'b28-student');
     const courseId = seedCourse('Course B28', 'PAY-B28');
     const appId = seedApplication(studentId, courseId);
@@ -175,6 +176,7 @@ describe('Payment Edge Cases — Refund Guards', () => {
   // PAY-B29: Refund of pending payment
   it('PAY-B29 — refund of pending payment returns 400', async () => {
     const adminId = seedUser('admin', 'b29-admin');
+    db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(adminId, 'role_admin2');
     const studentId = seedUser('student', 'b29-student');
     const courseId = seedCourse('Course B29', 'PAY-B29');
     const appId = seedApplication(studentId, courseId);
@@ -256,6 +258,7 @@ describe('Payment Edge Cases — Pricing Validation', () => {
   // PAY-B32: PUT /pricing with negative priceCents
   it('PAY-B32 — PUT /pricing with negative priceCents returns 400', async () => {
     const adminId = seedUser('admin', 'b32-admin');
+    db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(adminId, 'role_admin2');
     const courseId = seedCourse('Course B32', 'PAY-B32');
 
     const adminToken = makeToken({ userId: adminId, email: 'payedge-b32-admin@test.com', role: 'admin' });
@@ -272,6 +275,7 @@ describe('Payment Edge Cases — Pricing Validation', () => {
   // PAY-B33: PUT /pricing with float priceCents
   it('PAY-B33 — PUT /pricing with float priceCents returns 400', async () => {
     const adminId = seedUser('admin', 'b33-admin');
+    db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(adminId, 'role_admin2');
     const courseId = seedCourse('Course B33', 'PAY-B33');
 
     const adminToken = makeToken({ userId: adminId, email: 'payedge-b33-admin@test.com', role: 'admin' });

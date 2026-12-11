@@ -1,12 +1,17 @@
 import { Router } from 'express';
 import { getDashboard, getCourseAnalytics, getQuizAnalytics, getSponsorStudents, exportCoursesCsv, getPaymentAnalytics, getCohortInsights, getSponsorROI } from '../controllers/analyticsController.js';
 import { authenticate } from '../middleware/auth.js';
-import { requirePermission } from '../middleware/rbac.js';
+import { requirePermission, requirePlatformBillingAdmin } from '../middleware/rbac.js';
+import { getSupportAnalytics } from '../controllers/supportAnalyticsController.js';
 
 const router = Router();
 
 // All analytics routes require admin authentication
 router.use(authenticate);
+router.get('/support', requirePermission('support.manage'), getSupportAnalytics(false));
+router.get('/support/export', requirePermission('support.manage'), getSupportAnalytics(false, true));
+router.get('/support/mine', requirePermission('support.course_queue'), getSupportAnalytics(true));
+router.get('/support/mine/export', requirePermission('support.course_queue'), getSupportAnalytics(true, true));
 router.use(requirePermission('system.view_audit_log'));
 
 // GET /analytics/dashboard - Get dashboard statistics
@@ -111,7 +116,7 @@ router.get('/courses/:courseId/students', getSponsorStudents);
  *       '200':
  *         description: Payment revenue summary and breakdowns by course, method, and month
  */
-router.get('/payments', getPaymentAnalytics);
+router.get('/payments', requirePermission('billing.view_all'), requirePlatformBillingAdmin, getPaymentAnalytics);
 
 // GET /analytics/cohorts/insights - Cohort enrollment trends + completion rates
 /**
@@ -179,6 +184,6 @@ router.get('/cohorts/insights', getCohortInsights);
  *       '200':
  *         description: Sponsor spend, cost per completion, NFT issuance rate, per-cohort breakdown
  */
-router.get('/sponsors/roi', getSponsorROI);
+router.get('/sponsors/roi', requirePermission('billing.view_all'), requirePlatformBillingAdmin, getSponsorROI);
 
 export default router;

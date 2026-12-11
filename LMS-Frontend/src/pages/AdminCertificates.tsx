@@ -26,6 +26,8 @@ import { MinterBalanceCard } from '../components/MinterBalanceCard';
 import { adminCertificateService } from '../services/adminCertificateService';
 import { courseCompletionService } from '../services/courseCompletionService';
 import type { NftApplication, NftApplicationStatus, CourseProgress, IssuedCredential } from '../types/api';
+import { useAuth } from '../context/useAuth';
+import { canManagePlatformBilling } from '../utils/authorization';
 import { getErrorMessage } from '../utils/apiError';
 import { explainMintFailure } from '../utils/mintFailure';
 import { toastSuccess } from '../utils/toastBus';
@@ -154,10 +156,13 @@ type StatusFilter = 'all' | NftApplicationStatus;
 
 interface ApplicationsPanelProps {
   role: 'admin' | 'lecturer';
+  canConfirmPayment?: boolean;
+  canWaivePayment?: boolean;
 }
 
-export const ApplicationsPanel: React.FC<ApplicationsPanelProps> = ({ role }) => {
-  // Lecturers decide applications for their own courses (the API scopes the list); payments and issuing stay with admins.
+export const ApplicationsPanel: React.FC<ApplicationsPanelProps> = ({
+  role, canConfirmPayment = false, canWaivePayment = false,
+}) => {
   const adminActions = role === 'admin';
   const [applications, setApplications] = useState<NftApplication[]>([]);
   const [loading, setLoading] = useState(true);
@@ -484,17 +489,21 @@ export const ApplicationsPanel: React.FC<ApplicationsPanelProps> = ({ role }) =>
                         {!adminActions && app.selectedTier !== 'free' && app.status === 'approved' && (
                           <span className="text-xs text-neutral-500">An administrator confirms payment and issues the certificate.</span>
                         )}
-                        {adminActions && app.selectedTier !== 'free' && app.status === 'approved' && app.paymentStatus === 'pending' && app.paymentId && (
+                        {(canConfirmPayment || canWaivePayment) && app.selectedTier !== 'free' && app.status === 'approved' && app.paymentStatus === 'pending' && app.paymentId && (
                           <>
-                            <Button size="sm" type="button" disabled={isActing} onClick={() => handleConfirmPayment(app)}
-                              className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white">
-                              <DollarSign className="h-3.5 w-3.5 mr-1" aria-hidden />
-                              {isActing ? 'Confirming…' : 'Confirm Payment'}
-                            </Button>
-                            <Button size="sm" variant="outline" type="button" disabled={isActing} onClick={() => setWaiveNotesModal(app)}
-                              className="text-xs text-blue-700 border-blue-200 hover:bg-blue-50">
-                              Waive
-                            </Button>
+                            {canConfirmPayment && (
+                              <Button size="sm" type="button" disabled={isActing} onClick={() => handleConfirmPayment(app)}
+                                className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white">
+                                <DollarSign className="h-3.5 w-3.5 mr-1" aria-hidden />
+                                {isActing ? 'Confirming…' : 'Confirm Payment'}
+                              </Button>
+                            )}
+                            {canWaivePayment && (
+                              <Button size="sm" variant="outline" type="button" disabled={isActing} onClick={() => setWaiveNotesModal(app)}
+                                className="text-xs text-blue-700 border-blue-200 hover:bg-blue-50">
+                                Waive
+                              </Button>
+                            )}
                           </>
                         )}
                         {adminActions && app.selectedTier !== 'free' && app.status === 'approved' && (app.paymentStatus !== 'pending' || !app.priceCents) && (
@@ -1010,6 +1019,7 @@ const IssuedCredentialsPanel: React.FC = () => {
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 const AdminCertificates: React.FC = () => {
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<ViewTab>('applications');
 
   return (
@@ -1050,7 +1060,11 @@ const AdminCertificates: React.FC = () => {
       </div>
 
       {activeTab === 'applications'
-        ? <ApplicationsPanel role="admin" />
+        ? <ApplicationsPanel
+            role="admin"
+            canConfirmPayment={canManagePlatformBilling(user, 'billing.confirm')}
+            canWaivePayment={canManagePlatformBilling(user, 'billing.waive')}
+          />
         : <IssuedCredentialsPanel />}
     </div>
   );

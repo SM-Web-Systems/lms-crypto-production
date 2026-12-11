@@ -36,6 +36,25 @@ function fixture() {
 const payload = (generation: number) => ({notificationId, installationId, generation});
 
 describe('push lifecycle on a shared device', () => {
+  it('keeps notification reads authenticated without starting an unavailable push transport', async () => {
+    const {deps} = fixture();
+    const push = new PushLifecycle<string>(deps, false);
+    await push.setSession('owner-a', 'jwt-a');
+    await expect(push.withSession(async jwt => jwt)).resolves.toBe('jwt-a');
+    await push.enable();
+    await push.disable();
+    await expect(push.notification(payload(1), true)).resolves.toBeNull();
+    expect(deps.read).not.toHaveBeenCalled();
+    expect(deps.configured).not.toHaveBeenCalled();
+    expect(deps.permission).not.toHaveBeenCalled();
+    expect(deps.register).not.toHaveBeenCalled();
+    const inFlight = deferred<string>();
+    const read = push.withSession(() => inFlight.promise);
+    await push.setSession(null);
+    inFlight.resolve('old response');
+    await expect(read).rejects.toThrow('Your session changed.');
+    await expect(push.withSession(async jwt => jwt)).rejects.toThrow('Sign in');
+  });
   it('prompts only on opt-in and checks configuration before requesting permission or a token', async () => {
     const {deps, create} = fixture();
     const push = create();
