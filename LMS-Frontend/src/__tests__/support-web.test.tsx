@@ -59,13 +59,14 @@ beforeEach(() => {
   mocks.get.mockImplementation(async (url: string) => {
     if (url === '/help/categories') return wrap([category, { ...category, id: 'login', slug: 'access-login', name: 'Access and login' }]);
     if (url === '/help/contact') return wrap({ signedOutUrl: null, accessLoginEnabled: false });
-    if (url === '/help/articles') return wrap([article]);
     if (url === api) return wrap({ tickets: [baseTicket], nextBefore: null });
     if (url === detailApi) return wrap(ticket);
     return wrap({});
   });
   mocks.post.mockImplementation(async (url: string, body: { body?: string }) => {
     if (url === '/help/sessions') return wrap({ id: sessionId });
+    if (url === '/help/articles/search') return wrap([article]);
+    if (url === '/help/sessions/' + sessionId + '/context') return wrap({});
     if (url === api) return wrap({ id: ticket.id, number: ticket.number });
     if (url === detailApi + '/replies' || url === detailApi + '/notes') {
       ticket = { ...ticket, messages: [...ticket.messages, { ...baseTicket.messages[0], id: url, body: body.body!, internal: url.endsWith('/notes') }] };
@@ -87,9 +88,9 @@ describe('Helpdesk web routes', () => {
     await learner.selectOptions(screen.getByRole('combobox', { name: 'Issue' }), 'Page error');
     await learner.click(screen.getByRole('button', { name: 'Find relevant help' }));
     expect(await screen.findByRole('link', { name: /Fix a page error/ })).toBeInTheDocument();
-    expect(mocks.get).toHaveBeenCalledWith('/help/articles', expect.objectContaining({ params: {
-      q: 'Page error', category: 'technical-error', limit: 3,
-    } }));
+    expect(mocks.post).toHaveBeenCalledWith('/help/articles/search', {
+      q: 'Page error', category: 'technical-error', limit: 3, helpSessionId: sessionId,
+    }, { signal: undefined });
     await learner.click(screen.getByRole('button', { name: 'Continue to ticket' }));
     expect(screen.getByRole('textbox', { name: /Page path/ })).toHaveValue('/student/course');
     await learner.type(screen.getByRole('textbox', { name: 'Subject' }), ticket.subject);

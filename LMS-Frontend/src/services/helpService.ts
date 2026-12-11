@@ -44,26 +44,30 @@ export interface AdminHelpArticle extends HelpArticleSummary, HelpArticleInput {
 const sessionStorageKey = 'lms:helpSession';
 const visitLengthMs = 30 * 60 * 1000;
 type StoredSession = { id: string; expiresAt: number };
-let currentSession: StoredSession | undefined;
-let startingSession: Promise<string> | undefined;
+const currentSessions = new Map<string, StoredSession>();
+const startingSessions = new Map<string, Promise<string>>();
 
-export function getOrStartHelpSession(): Promise<string> {
+export function getOrStartHelpSession(courseId: string | null = null, userId?: string): Promise<string> {
+  const key = `${sessionStorageKey}:${JSON.stringify([userId ?? null, courseId])}`;
+  let current = currentSessions.get(key);
   try {
-    if (!currentSession) {
-      const stored = sessionStorage.getItem(sessionStorageKey);
-      if (stored) currentSession = JSON.parse(stored) as StoredSession;
+    if (!current) {
+      const stored = sessionStorage.getItem(key);
+      if (stored) current = JSON.parse(stored) as StoredSession;
     }
   } catch { /* Use memory when storage is unavailable. */ }
-  if (typeof currentSession?.id === 'string' && currentSession.expiresAt > Date.now()) {
-    return Promise.resolve(currentSession.id);
-  }
-  startingSession ??= api.post<Result<{ id: string; startedAt: string }>>('/help/sessions').then(({ data }) => {
+  if (typeof current?.id === 'string' && current.expiresAt > Date.now()) return Promise.resolve(current.id);
+  const pending = startingSessions.get(key);
+  if (pending) return pending;
+  const starting = api.post<Result<{ id: string; startedAt: string }>>('/help/sessions').then(({ data }) => {
     const id = data.data.id;
-    currentSession = { id, expiresAt: Date.now() + visitLengthMs };
-    try { sessionStorage.setItem(sessionStorageKey, JSON.stringify(currentSession)); } catch { /* optional */ }
+    const session = { id, expiresAt: Date.now() + visitLengthMs };
+    currentSessions.set(key, session);
+    try { sessionStorage.setItem(key, JSON.stringify(session)); } catch { /* optional */ }
     return id;
-  }).finally(() => { startingSession = undefined; });
-  return startingSession;
+  }).finally(() => startingSessions.delete(key));
+  startingSessions.set(key, starting);
+  return starting;
 }
 
 export const helpService = {
@@ -86,7 +90,10 @@ export const helpService = {
     const { data } = await api.get<Result<HelpCategory[]>>('/help/categories', { signal });
     return data.data;
   },
-  async listArticles(input: { q?: string; category?: string; limit?: number }, signal?: AbortSignal) {
+  async bindSession(id: string, courseId: string | null, signal?: AbortSignal) {
+    await api.post(`/help/sessions/${encodeURIComponent(id)}/context`, { courseId }, { signal });
+  },
+  async listArticles(input: { q?: string; category?: string; limit?: number; helpSessionId?: string }, signal?: AbortSignal) {
     const { data } = await api.post<Result<HelpArticleSummary[]>>('/help/articles/search', input, { signal });
     return data.data;
   },

@@ -16,6 +16,7 @@ import type { Course } from '../types/course';
 import { getErrorMessage } from '../utils/apiError';
 import { canAccessPath, hasCapability } from '../utils/authorization';
 import { useSubmissionCounts } from '../context/useSubmissionCounts';
+import { SupportAnalyticsPanel } from '../components/SupportAnalyticsPanel';
 
 const LecturerDashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -71,6 +72,7 @@ const LecturerDashboard: React.FC = () => {
         </div>
       </div>
 
+      {hasCapability(user, 'support.course_queue') && <SupportAnalyticsPanel mine />}
       {canGrade && pendingSubmissions > 0 && (
         <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
           <p className="text-sm">
