@@ -8,7 +8,7 @@ import { LoadingView } from '@/components/LoadingView';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Screen } from '@/components/ui/Screen';
-import { useStartHelpVisit } from '@/context/HelpVisitContext';
+import { useHelpVisit, useStartHelpVisit } from '@/context/HelpVisitContext';
 import { useAuth } from '@/context/AuthContext';
 import { useHelpRequest } from '@/hooks/useHelpRequest';
 import { supportService } from '@/services/supportService';
@@ -17,6 +17,7 @@ import { backOr } from '@/utils/navigation';
 
 export default function HelpCentreScreen() {
   useStartHelpVisit();
+  const { searchArticles } = useHelpVisit();
   const { courseId, category: initialCategory } = useLocalSearchParams<{ courseId?: string; category?: string }>();
   const { user } = useAuth();
   const router = useRouter();
@@ -27,8 +28,8 @@ export default function HelpCentreScreen() {
   const contact = useHelpRequest(loadContact, 'Could not load support contact options.');
   const categories = useHelpRequest(supportService.getCategories, 'Could not load help categories.');
   const loadArticles = useCallback(
-    () => supportService.searchArticles({ q: query || undefined, category: category || undefined }),
-    [query, category],
+    () => searchArticles({ q: query || undefined, category: category || undefined }),
+    [query, category, searchArticles],
   );
   const articles = useHelpRequest(loadArticles, 'Could not load help articles.');
   const submitSearch = () => setQuery(search.trim());

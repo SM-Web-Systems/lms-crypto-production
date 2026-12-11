@@ -109,7 +109,7 @@ export const supportService = {
     const response = await api.get<ApiResponse<HelpCategory[]>>('/help/categories', { headers });
     return assertApiSuccess(response, 'Could not load help categories.');
   },
-  async searchArticles(params: { q?: string; category?: string; limit?: number }) {
+  async searchArticles(params: { q?: string; category?: string; limit?: number; helpSessionId?: string }) {
     const response = await api.post<ApiResponse<HelpArticleSummary[]>>('/help/articles/search', params, { headers });
     return assertApiSuccess(response, 'Could not load help articles.');
   },

@@ -36,7 +36,7 @@ function TicketIntake() {
   const { categoryId, articleSlug, courseId: initialCourseId } = useLocalSearchParams<{
     categoryId?: string; articleSlug?: string; courseId?: string;
   }>();
-  const { getHelpSessionId, recordedVotes } = useHelpVisit();
+  const { getHelpSessionId, searchArticles, recordedVotes } = useHelpVisit();
   const categories = useHelpRequest(supportService.getCategories, 'Could not load help categories.');
   const [category, setCategory] = useState(typeof categoryId === 'string' ? categoryId : '');
   const [subcategory, setSubcategory] = useState('');
@@ -66,9 +66,9 @@ function TicketIntake() {
   const hasTopic = !!selected && !!subcategory;
   const suggestions = useHelpRequest(useCallback(async () => {
     if (!categorySlug || !subcategory) return [];
-    const matches = await supportService.searchArticles({ q: subcategory, category: categorySlug, limit: 3 });
-    return matches.length ? matches : supportService.searchArticles({ category: categorySlug, limit: 3 });
-  }, [categorySlug, subcategory]), 'Could not load suggested articles.');
+    const matches = await searchArticles({ q: subcategory, category: categorySlug, limit: 3 });
+    return matches.length ? matches : searchArticles({ category: categorySlug, limit: 3 });
+  }, [categorySlug, subcategory, searchArticles]), 'Could not load suggested articles.');
 
   useFocusEffect(useCallback(() => {
     focused.current = true;

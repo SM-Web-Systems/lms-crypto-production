@@ -8,7 +8,9 @@ import HelpArticle from '@/app/help/articles/[slug]';
 import NewTicket from '@/app/help/new';
 import MyTickets from '@/app/help/tickets/index';
 import Ticket from '@/app/help/tickets/[id]';
-import api from '@/lib/api';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import api, { getAuthToken } from '@/lib/api';
 
 jest.unmock('expo-router');
 jest.mock('react-native-css-interop', () => {
@@ -20,7 +22,17 @@ jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: mockUser, is
 jest.mock('@/services/courseService', () => ({
   courseService: { fetchCourses: async () => [{ id: 'course-123', title: 'Blockchain basics' }] },
 }));
-jest.mock('@/lib/api', () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn(), put: jest.fn() } }));
+jest.mock('@/lib/api', () => ({
+  __esModule: true,
+  default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), defaults: { baseURL: 'http://127.0.0.1:3001/api/v1' } },
+  getAuthToken: jest.fn(),
+  reportUnauthorized: jest.fn(),
+}));
+jest.mock('expo-file-system/legacy', () => ({
+  cacheDirectory: 'file:///cache/',
+  downloadAsync: jest.fn(),
+  deleteAsync: jest.fn().mockResolvedValue(undefined),
+}));
 
 const learner = { id: 'student-1', workspaces: ['student'], permissions: ['course.view', 'support.create', 'support.view_own'] };
 let mockUser: typeof learner | null;
@@ -117,7 +129,7 @@ it('uses private suggestions and submits a requester ticket with the same sessio
   await screen.findByText('Please check again.');
   expect(app.getPathname()).toBe('/help/tickets/ticket-1');
   expect(post).toHaveBeenCalledWith('/help/articles/search', {
-    q: 'Lesson unclear', category: 'course-content', limit: 3,
+    q: 'Lesson unclear', category: 'course-content', limit: 3, helpSessionId: 'help-visit-1',
   }, { headers: publicHeaders });
   expect(post).toHaveBeenCalledWith('/support/tickets', {
     channel: 'mobile', categoryId: 'course-category', subcategory: 'Lesson unclear', subject: 'A missing lesson',
@@ -223,4 +235,37 @@ it('encodes a native attachment and ticket context as multipart', async () => {
   } finally {
     append.mockRestore();
   }
+});
+
+
+it('downloads only the requester attachment and clears the local copy after sharing', async () => {
+  const credential = jest.mocked(getAuthToken);
+  credential.mockReset().mockResolvedValue('synthetic-learner-token');
+  jest.mocked(FileSystem.downloadAsync).mockResolvedValue({ status: 200, uri: 'file:///cache/support-msg-evidence.pdf' } as never);
+  jest.mocked(Sharing.shareAsync).mockClear();
+  jest.mocked(FileSystem.deleteAsync).mockClear();
+
+  await supportService.downloadAttachment('ticket-1', 'msg', 'evidence.pdf');
+
+  expect(FileSystem.downloadAsync).toHaveBeenLastCalledWith(
+    'http://127.0.0.1:3001/api/v1/support/tickets/ticket-1/attachments/msg?view=own',
+    'file:///cache/support-msg-evidence.pdf',
+    { headers: { Authorization: 'Bearer synthetic-learner-token' } },
+  );
+  expect(Sharing.shareAsync).toHaveBeenCalledWith('file:///cache/support-msg-evidence.pdf', {
+    dialogTitle: 'Save support attachment',
+  });
+  expect(FileSystem.deleteAsync).toHaveBeenCalledWith('file:///cache/support-msg-evidence.pdf', { idempotent: true });
+});
+
+it('discards the downloaded attachment if the requester session changes', async () => {
+  jest.mocked(getAuthToken).mockReset().mockResolvedValueOnce('synthetic-learner-token').mockResolvedValueOnce(null);
+  jest.mocked(FileSystem.downloadAsync).mockResolvedValue({ status: 200, uri: 'file:///cache/support-msg-evidence.pdf' } as never);
+  jest.mocked(Sharing.shareAsync).mockClear();
+  jest.mocked(FileSystem.deleteAsync).mockClear();
+
+  await expect(supportService.downloadAttachment('ticket-1', 'msg', 'evidence.pdf'))
+    .rejects.toThrow('Sign in again to download this attachment.');
+  expect(Sharing.shareAsync).not.toHaveBeenCalled();
+  expect(FileSystem.deleteAsync).toHaveBeenCalledWith('file:///cache/support-msg-evidence.pdf', { idempotent: true });
 });

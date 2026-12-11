@@ -91,7 +91,7 @@ it('shows loading, empty results and a retryable error for the selected search',
   await screen.findByText(lessons.title);
   fireEvent.press(await screen.findByRole('button', { name: courses.name }));
   await waitFor(() => expect(post).toHaveBeenLastCalledWith('/help/articles/search',
-    { q: undefined, category: courses.slug }, { headers: publicHeaders }));
+    { q: undefined, category: courses.slug, helpSessionId: 'opaque-session' }, { headers: publicHeaders }));
 
   failSearch = true;
   await screen.findByText(lessons.title);
@@ -103,7 +103,7 @@ it('shows loading, empty results and a retryable error for the selected search',
   fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
   expect(await screen.findByText('No articles found')).toBeTruthy();
   expect(post).toHaveBeenLastCalledWith('/help/articles/search',
-    { q: 'something missing', category: courses.slug }, { headers: publicHeaders });
+    { q: 'something missing', category: courses.slug, helpSessionId: 'opaque-session' }, { headers: publicHeaders });
 });
 
 it('reuses one anonymous session across article votes and leaves contact inactive', async () => {
