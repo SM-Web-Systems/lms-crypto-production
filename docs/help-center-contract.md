@@ -8,9 +8,13 @@ All paths below are under `/api/v1/help`. JSON successes use `{ success: true, d
 | --- | --- | --- |
 | GET `/categories` | — | Active categories with `id`, `slug`, `name`, `requiresCourse` and `subcategories` |
 | GET `/articles` | Optional `q`, category slug as `category`, and `limit` from 1 to 100 | Summaries with `id`, `slug`, `title`, `categoryId` and `categorySlug`. Exact title matches rank first, followed by title contains matches and then keyword or body matches. |
+| POST `/articles/search` | JSON object with optional `q` (up to 200 characters), `category` (slug up to 120 characters), and integer `limit` (1–100), and optional `helpSessionId` for attribution | Same article summaries, ordering and visibility as GET `/articles`. |
 | GET `/articles/:slug` | — | Summary plus sanitized `bodyHtml`. Each successful GET adds one view. |
 | POST `/sessions` | Empty | 201 with `id` and `startedAt` |
+| POST `/sessions/:id/context` | Authenticated JSON with optional `courseId` | 204 after binding the session to verified account or course scope. 403 for an unavailable or incompatible scope. |
 | POST `/articles/:slug/vote` | `{ helpful: boolean, helpSessionId: string }` | `{ helpful: boolean }` with the recorded vote. The first vote per article and session wins, and retries return that vote. |
+
+Send interactive search terms in the POST body. Keep terms in screen state across Help Centre navigation. Use GET `/articles` with its existing query parameters for compatibility with existing callers.
 
 Public articles must be published, have audience `public`, and belong to an active category. Drafts, deleted articles and `staff` articles return 404 on public detail and vote. Render `bodyHtml` with normal client-side HTML safety controls.
 
@@ -24,7 +28,7 @@ All `/admin` paths require an authenticated session with `support.manage`.
 
 ## Ticket and mobile integration
 
-- Start one help session when a Help Centre visit starts, including signed-out and deep-linked visits. Use the same opaque ID across search, article votes and subsequent intake. The server records only `id`, UTC `started_at` and the first successful helpful outcome in `helpful_at`. Views, negative votes and repeated votes do not set the outcome.
+- Start one help session when a Help Centre visit starts, including signed-out and deep-linked visits. Use the same opaque ID across search, article votes and subsequent intake. The session records `id`, UTC `started_at` and the first helpful outcome in `helpful_at`. Search records a selected category and uses verified scope from a bound session. Passing a raw course or tenant in the search body does not establish scope. Views, negative votes and repeated votes do not set the outcome.
 - For C5, persist the optional `helpSessionId` on a ticket as `support_tickets.help_session_id`, referencing `support_help_sessions.id`. Verify a supplied ID exists, index the ticket column when creating it, and retain existing requester and course authorization. Treat it as correlation data.
 - For C6 and C12, carry the selected category, article slug when available, course context when supplied, and help-session ID into the future ticket flow. Use the public search with `limit=3` for suggested articles. Signed-out access/login submissions require the approved contact path.
 - For reporting, count a helpful session as deflected only if no ticket links back to it. A single session can contain multiple article votes.
@@ -32,6 +36,6 @@ All `/admin` paths require an authenticated session with `support.manage`.
 ## Web entry and contact activation
 
 - Public routes are `/help` and `/help/articles/:slug`. The sign-in Help link preselects `category=access-login`. Course entry uses `courseId`, preserved through article navigation and the return link.
-- The web client keeps the opaque session for up to 30 minutes in the current tab, including across reloads when session storage is available. Use the session already associated with the visit when passing context into C6.
-- The disabled **Contact support** action appears after a negative vote. C6 can use the article response's `categoryId` and `categorySlug`, route `slug`, optional `courseId`, and current `helpSessionId` to prefill intake. Enable contact only once ticket intake exists and the signed-out contact path is approved.
+- The web client keeps each opaque session for up to 30 minutes in the current tab, keyed by course and account context. Session storage preserves the visit across reloads when available. Use the session already associated with the visit when passing context into C6.
+- Signed-in users with `support.create` can open `/support/new` from the Help Centre or after a negative article vote. The route carries the category slug, article slug and optional course ID. Intake uses the same help session for helpful votes and ticket creation. Signed-out users can sign in. External contact and access/login intake remain unavailable until `SUPPORT_SIGNED_OUT_CONTACT_URL` holds the approved public HTTPS destination.
 - The editor lives at `/admin/help/articles` and uses the same `support.manage` capability for navigation and direct access.

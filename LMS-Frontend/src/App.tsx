@@ -39,6 +39,10 @@ const Forum = React.lazy(() => import('./pages/Forum'));
 const StudentQuizzes = React.lazy(() => import('./pages/StudentQuizzes'));
 const StudentProgress = React.lazy(() => import('./pages/StudentProgress'));
 const NotificationSettings = React.lazy(() => import('./pages/NotificationSettings'));
+const SupportNew = React.lazy(() => import('./pages/SupportNew'));
+const MyTickets = React.lazy(() => import('./pages/MyTickets'));
+const SupportQueue = React.lazy(() => import('./pages/SupportQueue'));
+const TicketDetail = React.lazy(() => import('./pages/TicketDetail'));
 const AdminDashboard = React.lazy(() => import('./pages/AdminDashboard'));
 const AdminHelpArticles = React.lazy(() => import('./pages/AdminHelpArticles'));
 const AdminStudents = React.lazy(() => import('./pages/AdminStudents'));
@@ -210,6 +214,11 @@ export function AppRoutes() {
       <Route path="/" element={<HomeRoute />} />
       <Route path="/access-denied" element={<ProtectedRoute><AccessDenied /></ProtectedRoute>} />
       <Route path="/admin/help/articles" element={<ProtectedRoute allowedWorkspace="admin"><Layout><AdminHelpArticles /></Layout></ProtectedRoute>} />
+      <Route path="/support/new" element={<ProtectedRoute><Layout><SupportNew /></Layout></ProtectedRoute>} />
+      <Route path="/support/tickets" element={<ProtectedRoute><Layout><MyTickets /></Layout></ProtectedRoute>} />
+      <Route path="/support/tickets/:id" element={<ProtectedRoute><Layout><TicketDetail view="own" /></Layout></ProtectedRoute>} />
+      <Route path="/support/queue" element={<ProtectedRoute><Layout><SupportQueue /></Layout></ProtectedRoute>} />
+      <Route path="/support/queue/:id" element={<ProtectedRoute><Layout><TicketDetail view="staff" /></Layout></ProtectedRoute>} />
       <Route path="/profile" element={<ProtectedRoute><Layout><Profile /></Layout></ProtectedRoute>} />
       <Route path="/profile/:userId" element={<ProtectedRoute><Layout><Profile /></Layout></ProtectedRoute>} />
       <Route path="/messages" element={<ProtectedRoute><Layout><Messages /></Layout></ProtectedRoute>} />

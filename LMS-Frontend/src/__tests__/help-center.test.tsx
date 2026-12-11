@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminHelpArticle, HelpArticleInput } from '../services/helpService';
 import type { User } from '../types/api';
@@ -46,22 +46,33 @@ function admin(permissions: string[]): User {
     defaultWorkspace: 'admin', walletAddress: null, permissions } as User;
 }
 
+function CurrentRoute() {
+  const { pathname, search } = useLocation();
+  return <span hidden data-testid="help-test-path">{pathname}{search}</span>;
+}
+
 function routes(path: string) {
-  return render(<MemoryRouter initialEntries={[path]}><Suspense fallback={<p>Loading page…</p>}><AppRoutes /></Suspense></MemoryRouter>);
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <CurrentRoute />
+      <Suspense fallback={<p>Loading page…</p>}><AppRoutes /></Suspense>
+    </MemoryRouter>,
+  );
 }
 
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.user = null;
   mocks.get.mockImplementation(async (url: string) => {
+    if (url === '/help/contact') return wrap({ signedOutUrl: null, accessLoginEnabled: false });
     if (url === '/help/categories') return wrap([category]);
-    if (url === '/help/articles') return wrap([article]);
     if (url === articleApi) return wrap({ ...article, bodyHtml: '<p>Sign in with <em>AmmaWallet</em>.</p><script>ignored</script>' });
     if (url === editorApi) return wrap([seeded, healthy]);
     throw new Error(`Unexpected GET ${url}`);
   });
   mocks.post.mockImplementation(async (url: string, input: HelpArticleInput | { helpful: boolean }) => {
     if (url === '/help/sessions') return wrap({ id: sessionId });
+    if (url === '/help/articles/search') return wrap([article]);
     if (url === `${articleApi}/vote` && 'helpful' in input) return wrap({ helpful: input.helpful });
     if (url === editorApi) return wrap({ ...seeded, ...input, id: 'new' });
     throw new Error(`Unexpected POST ${url}`);
@@ -77,24 +88,43 @@ describe('Public Help Centre', () => {
     const signInHelp = screen.getByRole('link', { name: 'Help' });
     expect(signInHelp).toHaveAttribute('href', '/help?category=access-login');
     await visitor.click(signInHelp);
-    expect(await screen.findByRole('heading', { name: 'Help Centre' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Help Centre' }, { timeout: 5000 })).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'Access and login' })).toHaveAttribute('aria-current', 'true');
     await visitor.type(screen.getByRole('searchbox', { name: 'Search help articles' }), 'password');
     await visitor.click(screen.getByRole('button', { name: 'Search' }));
-    await waitFor(() => expect(mocks.get).toHaveBeenCalledWith('/help/articles', expect.objectContaining({
-      params: { q: 'password', category: 'access-login' },
-    })));
-    await visitor.click(await screen.findByRole('link', { name: article.title }));
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(
+      '/help/articles/search', { q: 'password', category: 'access-login', helpSessionId: sessionId }, { signal: expect.any(AbortSignal) },
+    ));
+    expect(screen.getByTestId('help-test-path')).toHaveTextContent(/^\/help\?category=access-login$/);
+    const result = await screen.findByRole('link', { name: article.title });
+    expect(result).toHaveAttribute('href', '/help/articles/cannot-sign-in?category=access-login');
+    await visitor.click(result);
     expect(await screen.findByRole('heading', { name: article.title })).toBeInTheDocument();
     const content = screen.getByRole('article');
     expect(within(content).getByText('AmmaWallet')).toBeInTheDocument();
     expect(content.querySelector('script')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Help Centre' }).getAttribute('href')).toContain('q=password');
+    const returnToHelp = screen.getByRole('link', { name: 'Help Centre' });
+    expect(returnToHelp).toHaveAttribute('href', '/help?category=access-login');
+    expect(screen.getByTestId('help-test-path')).toHaveTextContent(/^\/help\/articles\/cannot-sign-in\?category=access-login$/);
     await visitor.click(screen.getByRole('button', { name: 'No' }));
-    expect(await screen.findByRole('button', { name: 'Contact support' })).toBeDisabled();
-    expect(screen.getByText('Coming soon')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Sign in for support' })).toHaveAttribute('href', '/login');
+    expect(screen.queryByRole('link', { name: 'Contact support' })).not.toBeInTheDocument();
     expect(mocks.post.mock.calls.filter(([url]) => url === '/help/sessions')).toHaveLength(1);
     expect(mocks.post).toHaveBeenCalledWith(`${articleApi}/vote`, { helpSessionId: sessionId, helpful: false });
+    await visitor.click(returnToHelp);
+    expect(await screen.findByRole('searchbox', { name: 'Search help articles' })).toHaveValue('password');
+    expect(screen.getByTestId('help-test-path')).toHaveTextContent(/^\/help\?category=access-login$/);
+    expect(mocks.get).not.toHaveBeenCalledWith('/help/articles', expect.anything());
+  });
+
+  it('replaces a legacy search URL and keeps course context on article links', async () => {
+    routes('/help?q=older-term&courseId=course-123');
+    const result = await screen.findByRole('link', { name: article.title });
+    expect(mocks.post).toHaveBeenCalledWith(
+      '/help/articles/search', { q: 'older-term', category: '', helpSessionId: sessionId }, { signal: expect.any(AbortSignal) },
+    );
+    expect(result).toHaveAttribute('href', '/help/articles/cannot-sign-in?courseId=course-123');
+    expect(screen.getByTestId('help-test-path')).toHaveTextContent(/^\/help\?courseId=course-123$/);
   });
 
   it('preserves course context through a public article deep link and its return link', async () => {
@@ -103,7 +133,25 @@ describe('Public Help Centre', () => {
     expect(screen.getByRole('link', { name: 'Help Centre' })).toHaveAttribute('href', '/help?courseId=course-123');
     await userEvent.click(screen.getByRole('button', { name: 'Yes' }));
     expect(await screen.findByText('Thanks for your feedback.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Contact support' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Sign in for support' })).not.toBeInTheDocument();
+  });
+
+  it('prefills signed-in intake from an article and denies the same learner the staff queue', async () => {
+    mocks.user = { ...admin(['support.create', 'support.view_own']), role: 'student', workspaces: ['student'], defaultWorkspace: 'student' };
+    const technicalArticle = { ...article, categorySlug: 'technical-error' };
+    mocks.get.mockImplementation(async (url: string) => {
+      if (url === articleApi) return wrap({ ...technicalArticle, bodyHtml: '<p>Try refreshing the page.</p>' });
+      if (url === '/help/contact') return wrap({ signedOutUrl: null, accessLoginEnabled: false });
+      throw new Error(`Unexpected GET ${url}`);
+    });
+    const articlePage = routes('/help/articles/cannot-sign-in?courseId=course-123');
+    await userEvent.click(await screen.findByRole('button', { name: 'No' }, { timeout: 5000 }));
+    expect(await screen.findByRole('link', { name: 'Contact support' })).toHaveAttribute('href',
+      '/support/new?category=technical-error&courseId=course-123&article=cannot-sign-in');
+    articlePage.unmount();
+    routes('/support/queue');
+    expect(screen.getByRole('heading', { name: 'Access unavailable' })).toBeInTheDocument();
+    expect(mocks.get).not.toHaveBeenCalledWith('/support/tickets', expect.anything());
   });
 
   it('passes the selected course ID from the learner course entry', async () => {

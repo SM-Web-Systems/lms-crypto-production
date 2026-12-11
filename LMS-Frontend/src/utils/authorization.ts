@@ -60,6 +60,12 @@ const requirements: Record<string, string[]> = {
 };
 export function canAccessPath(user: User | null | undefined, pathname: string): boolean {
   if (!user) return false;
+  if (pathname === '/support/new') return hasCapability(user, 'support.create');
+  if (pathname === '/support/tickets' || pathname.startsWith('/support/tickets/')) return hasCapability(user, 'support.view_own');
+  if (pathname === '/support/queue' || pathname.startsWith('/support/queue/')) {
+    return ['support.course_queue', 'support.system_queue', 'support.billing_queue', 'support.manage']
+      .some(permission => hasCapability(user, permission));
+  }
   const workspaces = availableWorkspaces(user);
   const routeWorkspace = (Object.keys(workspacePaths) as Workspace[]).find(w => pathname === workspacePaths[w] || pathname.startsWith(workspacePaths[w] + '/'));
   if (routeWorkspace && !workspaces.includes(routeWorkspace)

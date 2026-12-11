@@ -8,7 +8,7 @@ import {LoadingView} from '@/components/LoadingView';
 import {ErrorBanner} from '@/components/ErrorBanner';
 import {WebHandoffButton} from '@/components/WebHandoffButton';
 import {markPushNotificationRead, pushNotifications, readPushNotification, type NotificationDetail} from '@/services/pushNotifications';
-import {canOpenStudentPath, mobileHome} from '@/utils/authorization';
+import {canOpenStudentPath, canUseRequesterSupport, mobileHome} from '@/utils/authorization';
 import {getErrorMessage} from '@/utils/apiError';
 import {backOr} from '@/utils/navigation';
 
@@ -31,6 +31,12 @@ const studentScreens = {
 
 function studentDestination(link: string | null) {
   return link && Object.prototype.hasOwnProperty.call(studentScreens, link) ? studentScreens[link as keyof typeof studentScreens] : null;
+}
+
+function requesterTicketDestination(link: string | null) {
+  const match = link?.match(/^\/support\/tickets\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\?rate=1)?$/i);
+  if (!match) return null;
+  return { pathname: '/help/tickets/[id]' as const, params: { id: match[1], ...(match[2] ? { rate: '1' } : {}) } };
 }
 
 export default function NotificationScreen() {
@@ -70,7 +76,9 @@ export default function NotificationScreen() {
   if (!current) return <LoadingView message="Loading notification…" />;
   const link = current.detail?.link ?? null;
   const destination = studentDestination(link);
-  const inApp = destination && canOpenStudentPath(user, destination) ? destination : null;
+  const learnerDestination = destination && canOpenStudentPath(user, destination) ? destination : null;
+  const ticketDestination = canUseRequesterSupport(user, 'support.view_own') ? requesterTicketDestination(link) : null;
+  const inApp = learnerDestination ?? ticketDestination;
   return <SafeAreaView className="flex-1 bg-neutral-50">
     <ScrollView contentContainerClassName="p-4 gap-4">
       {current.error ? <ErrorBanner message={current.error} onRetry={() => setAttempt(value => value + 1)} /> : null}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
 import { courseService } from '../services/courseService';
 import { Card, CardContent } from '../components/Card';
@@ -14,8 +14,9 @@ import {
 } from 'lucide-react';
 import type { Course } from '../types/course';
 import { getErrorMessage } from '../utils/apiError';
-import { hasCapability } from '../utils/authorization';
+import { canAccessPath, hasCapability } from '../utils/authorization';
 import { useSubmissionCounts } from '../context/useSubmissionCounts';
+import { SupportAnalyticsPanel } from '../components/SupportAnalyticsPanel';
 
 const LecturerDashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -62,12 +63,16 @@ const LecturerDashboard: React.FC = () => {
             Your assigned courses — review student progress and add recommendations.
           </p>
         </div>
-        <Button variant="outline" size="sm" type="button" onClick={load}>
-          <RefreshCw className="h-4 w-4 mr-1.5" aria-hidden />
-          Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          {canAccessPath(user, '/support/queue') && <Link to="/support/queue" className="font-medium text-primary-dark underline">Support queue</Link>}
+          <Button variant="outline" size="sm" type="button" onClick={load}>
+            <RefreshCw className="h-4 w-4 mr-1.5" aria-hidden />
+            Refresh
+          </Button>
+        </div>
       </div>
 
+      {hasCapability(user, 'support.course_queue') && <SupportAnalyticsPanel mine />}
       {canGrade && pendingSubmissions > 0 && (
         <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
           <p className="text-sm">

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, ScrollView, Pressable, RefreshControl } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Button } from '@/components/ui/Button';
 import { Ionicons } from '@expo/vector-icons';
 import { useLessonProgress } from '@/hooks/useLessonProgress';
 import { courseService } from '@/services/courseService';
@@ -16,6 +18,7 @@ import { brand } from '@/theme/colors';
 import { useAuth } from '@/context/AuthContext';
 
 export default function CourseScreen() {
+  const router = useRouter();
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -159,6 +162,9 @@ export default function CourseScreen() {
             <Text className="text-xl font-bold text-neutral-900">{selectedCourse.title}</Text>
           </Pressable>
           {selectedCourse.description ? <Text className="text-sm text-neutral-600">{selectedCourse.description}</Text> : null}
+
+          <Button label="Get help" variant="outline" fullWidth={false} className="self-start"
+            onPress={() => router.push({ pathname: '/help', params: { courseId: selectedCourse.id } })} />
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-1">
             <View className="flex-row gap-2 px-1">

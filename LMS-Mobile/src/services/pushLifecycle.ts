@@ -92,7 +92,10 @@ export class PushLifecycle<NativeToken = never> {
   private snapshot = initialSnapshot;
   private listeners = new Set<() => void>();
 
-  constructor(private readonly deps: PushLifecycleDependencies<NativeToken>) {}
+  constructor(
+    private readonly deps: PushLifecycleDependencies<NativeToken>,
+    private readonly supportsTransport = true,
+  ) {}
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -175,6 +178,7 @@ export class PushLifecycle<NativeToken = never> {
     this.disableRequested = false;
     this.needsSessionFence = previous !== undefined;
     this.publish('off', false);
+    if (!this.supportsTransport) return Promise.resolve(true);
     const prepared = this.prepare(revision, session).then(updated => {
       if (revision !== this.revision) return true;
       this.publish(updated?.binding ? 'pending' : 'off', !!updated?.binding);
@@ -191,6 +195,7 @@ export class PushLifecycle<NativeToken = never> {
   }
 
   disable = async () => {
+    if (!this.supportsTransport) return;
     const revision = ++this.revision;
     this.disableRequested = true;
     this.publish('pending', false);
@@ -209,6 +214,7 @@ export class PushLifecycle<NativeToken = never> {
   rotate = (nativeToken: NativeToken) => this.synchronize(false, nativeToken);
 
   private synchronize(prompt: boolean, nativeToken?: NativeToken): Promise<void> {
+    if (!this.supportsTransport) return Promise.resolve();
     const revision = this.revision;
     const pending = this.syncRequest;
     if (pending?.revision === revision) {
@@ -289,7 +295,7 @@ export class PushLifecycle<NativeToken = never> {
   async notification(data: unknown, consume = false): Promise<string | null> {
     const revision = this.revision;
     const session = this.session;
-    if (!session || this.disableRequested || this.needsSessionFence || !data || typeof data !== 'object') return null;
+    if (!this.supportsTransport || !session || this.disableRequested || this.needsSessionFence || !data || typeof data !== 'object') return null;
     const payload = data as {notificationId?: unknown; installationId?: unknown; generation?: unknown};
     const id = payload.notificationId;
     if (typeof id !== 'string' || !notificationIdPattern.test(id)) return null;

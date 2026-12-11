@@ -33,6 +33,7 @@ import { QuizAnalyticsPanel } from '../components/QuizAnalyticsPanel';
 import { PricingManagement } from '../components/PricingManagement';
 import { RbacAdminPanel } from '../components/RbacAdminPanel';
 import { PaymentAnalyticsPanel } from '../components/PaymentAnalyticsPanel';
+import { SupportAnalyticsPanel } from '../components/SupportAnalyticsPanel';
 import { TenantAdminPanel } from '../components/TenantAdminPanel';
 import { EmailTemplatePanel } from '../components/EmailTemplatePanel';
 import { BroadcastPanel } from '../components/BroadcastPanel';
@@ -181,6 +182,14 @@ const AdminDashboard: React.FC = () => {
 
   const quickActions = [
     {
+      to: '/support/queue',
+      title: 'Support queue',
+      blurb: 'Review helpdesk tickets',
+      icon: FileText,
+      gradient: 'from-sky-100/80 via-white to-neutral-50',
+      iconBg: 'bg-sky-500/15 text-primary-dark',
+    },
+    {
       to: '/admin/students',
       title: 'Students',
       blurb: 'Roster & accounts',
@@ -259,6 +268,7 @@ const AdminDashboard: React.FC = () => {
       {canAudit && canManagePlatformBilling(user, 'billing.confirm') && <PricingManagement />}
       {hasCapability(user, 'system.manage_roles') && <RbacAdminPanel />}
       {canReadPlatformBilling && <PaymentAnalyticsPanel />}
+      {hasCapability(user, 'support.manage') && <SupportAnalyticsPanel />}
       {hasCapability(user, 'system.view_audit_log') && <CohortInsightsPanel />}
       {canReadPlatformBilling && <SponsorROIPanel />}
       {hasCapability(user, 'tenant.manage') && <TenantAdminPanel />}
