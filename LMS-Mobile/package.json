@@ -79,7 +79,8 @@
     "tailwindcss": "^3.4.19",
     "ts-deepmerge": "file:vendor/ts-deepmerge-compat",
     "typescript": "~5.9.2",
-    "glob": "file:vendor/glob-legacy-compat"
+    "glob": "file:vendor/glob-legacy-compat",
+    "tar": "file:vendor/tar-stream-compat"
   },
   "overrides": {
     "eas-cli": {
@@ -146,7 +147,7 @@
     "filelist": {
       "minimatch": "5.1.9"
     },
-    "tar": "8.1.7",
+    "tar": "$tar",
     "glob@<8": "$glob"
   },
   "packageManager": "npm@10.9.3"

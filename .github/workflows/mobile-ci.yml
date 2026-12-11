@@ -66,3 +66,11 @@ jobs:
           EXPO_PUBLIC_API_BASE_URL: http://127.0.0.1:4998/api/v1
           EXPO_PUBLIC_WEB_BASE_URL: http://127.0.0.1:4998
           EXPO_PUBLIC_AMMA_WALLET_URL: http://127.0.0.1:4999
+      - name: Generate the Android native project without building or installing
+        run: npx expo prebuild --platform android --no-install
+        env:
+          EXPO_OFFLINE: '1'
+          EXPO_NO_DOTENV: '1'
+          EXPO_PUBLIC_API_BASE_URL: http://127.0.0.1:4998/api/v1
+          EXPO_PUBLIC_WEB_BASE_URL: http://127.0.0.1:4998
+          EXPO_PUBLIC_AMMA_WALLET_URL: http://127.0.0.1:4999

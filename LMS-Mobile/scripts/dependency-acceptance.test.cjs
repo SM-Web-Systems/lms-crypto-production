@@ -228,3 +228,26 @@ test('EAS and Expo CLI keep their local archive operations with patched tar', as
     await rm(fixture, { recursive: true, force: true });
   }
 });
+
+test('Expo prebuild extracts a local template through its streaming archive API', async () => {
+  const { mkdtemp, mkdir, writeFile, readFile, rm } = require('node:fs/promises');
+  const { tmpdir } = require('node:os');
+  const fixture = await mkdtemp(join(tmpdir(), 'lms-prebuild-template-'));
+  try {
+    const source = join(fixture, 'package');
+    const output = join(fixture, 'out');
+    const archive = join(fixture, 'template.tgz');
+    await mkdir(source);
+    await writeFile(join(source, 'HelloWorld.txt'), 'fixture');
+    await writeFile(join(source, 'gitignore'), 'local');
+    const fromExpo = createRequire(require.resolve('expo/package.json'));
+    const cliRoot = dirname(fromExpo.resolve('@expo/cli/package.json'));
+    const { extractLocalNpmTarballAsync } = require(join(cliRoot, 'build/src/utils/npm.js'));
+    await require('tar').create({ cwd: fixture, file: archive, gzip: true }, ['package']);
+    await extractLocalNpmTarballAsync(archive, { cwd: output, name: 'FixtureApp' });
+    assert.equal(await readFile(join(output, 'FixtureApp.txt'), 'utf8'), 'fixture');
+    assert.equal(await readFile(join(output, '.gitignore'), 'utf8'), 'local');
+  } finally {
+    await rm(fixture, { recursive: true, force: true });
+  }
+});
