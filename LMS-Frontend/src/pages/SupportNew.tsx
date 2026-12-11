@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../context/useAuth';
 import { courseService } from '../services/courseService';
 import { getOrStartHelpSession, helpService, type HelpArticleSummary, type HelpCategory } from '../services/helpService';
 import { supportService } from '../services/supportService';
@@ -14,6 +15,7 @@ type Step = 'category' | 'articles' | 'details' | 'helped';
 
 export default function SupportNew() {
   const [params] = useSearchParams();
+  const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [step, setStep] = useState<Step>('category');
@@ -80,8 +82,12 @@ export default function SupportNew() {
     setBusy(true);
     setError('');
     try {
-      const matches = await helpService.listArticles({ q: subcategory, category: category.slug, limit: 3 });
-      setArticles(matches.length ? matches : await helpService.listArticles({ category: category.slug, limit: 3 }));
+      const session = await getOrStartHelpSession(courseId || null, user?.id).catch(() => undefined);
+      const helpSessionId = session && await helpService.bindSession(session, courseId || null)
+        .then(() => session, () => undefined);
+      const search = { category: category.slug, limit: 3, helpSessionId };
+      const matches = await helpService.listArticles({ ...search, q: subcategory });
+      setArticles(matches.length ? matches : await helpService.listArticles(search));
       setStep('articles');
     } catch (cause) {
       setError(getErrorMessage(cause));
@@ -96,7 +102,7 @@ export default function SupportNew() {
     setBusy(true);
     setError('');
     try {
-      const session = await getOrStartHelpSession();
+      const session = await getOrStartHelpSession(courseId || null, user?.id);
       const recorded = await helpService.vote(article.slug, true, session);
       if (recorded.helpful) setStep('helped');
       else setError('This article was already marked unhelpful for this visit. You can continue to a ticket.');
@@ -128,7 +134,7 @@ export default function SupportNew() {
         const errorId = await lastApiErrorId();
         if (errorId) context.errorId = errorId;
       }
-      const helpSessionId = await getOrStartHelpSession().catch(() => undefined);
+      const helpSessionId = await getOrStartHelpSession(courseId || null, user?.id).catch(() => undefined);
       const file = form.get('attachment');
       const ticket = await supportService.create({
         categoryId, subcategory, subject: value('subject'), body: value('body'),

@@ -13,6 +13,7 @@ import {
 } from './supportAccessService.js';
 import { getSupportCalendar, supportBusinessMillisecondsBetween, supportDeadline } from './supportBusinessHours.js';
 import { firstStaffedSupportLevel } from './supportRoutingService.js';
+import { claimSupportHelpSession } from './supportHelpTelemetry.js';
 import { enqueueSupportEvent } from './supportNotificationService.js';
 
 export const supportStatuses = ['open', 'in_progress', 'waiting_on_user', 'resolved', 'closed'] as const;
@@ -213,7 +214,7 @@ export function createSupportTicket(actor: SupportActor, input: NewTicket): Supp
       scope.course_id = payment.course_id;
       scope.tenant_id = payment.tenant_id;
     }
-    if (input.helpSessionId && !queryOne('SELECT id FROM support_help_sessions WHERE id = ?', [input.helpSessionId])) {
+    if (input.helpSessionId && !claimSupportHelpSession(input.helpSessionId, actor.id, category.id, scope)) {
       return supportInputError('Help session is invalid');
     }
 

@@ -8,7 +8,7 @@
 
 import { isWriterHoldActive } from './writerHold.js';
 import logger from '../utils/logger.js';
-import { supportEmailCanBeDelivered, supportNotificationType } from './supportNotificationService.js';
+import { supportDigestType, supportEmailCanBeDelivered, supportNotificationType } from './supportNotificationService.js';
 
 export interface RetryResult {
   retried: number;
@@ -44,11 +44,11 @@ export async function processEmailRetryQueue(): Promise<RetryResult> {
     WHERE retry_count < max_retries
       AND (
         (status = 'failed' AND (last_attempt_at IS NULL OR last_attempt_at < datetime('now', '-5 minutes')))
-        OR (email_type = ? AND (
+        OR (email_type IN (?, ?) AND (
           status = 'pending' OR (status = 'sending' AND last_attempt_at < datetime('now', '-20 minutes'))
         ))
       )
-  `).all(supportNotificationType) as OutboxEntry[];
+  `).all(supportNotificationType, supportDigestType) as OutboxEntry[];
 
   if (entries.length === 0) return result;
 

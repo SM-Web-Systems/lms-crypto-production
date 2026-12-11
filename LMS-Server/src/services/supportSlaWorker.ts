@@ -5,6 +5,7 @@ import { acquireLock, releaseLock } from './rewards/rewardSchedulerLock.js';
 import { getSupportCalendar, supportDeadline } from './supportBusinessHours.js';
 import { firstStaffedSupportLevel } from './supportRoutingService.js';
 import { recordEvent, type SupportTicket } from './supportTicketService.js';
+import { enqueueSupportDigest } from './supportDigestService.js';
 
 export const supportSlaLock = 'support-sla';
 const intervalMs = 15 * 60 * 1000;
@@ -108,7 +109,8 @@ export function startSupportSlaWorker(): void {
   if (interval) return;
   function tick() {
     try {
-      runSupportSla();
+      const now = new Date();
+      if (runSupportSla(now)) enqueueSupportDigest(now);
     } catch (err) {
       logger.error({ err }, 'Support SLA check failed');
     }

@@ -20,6 +20,7 @@ router.post('/articles/search', help.searchArticles);
 router.get('/articles/:slug', help.getArticle);
 router.post('/articles/:slug/vote', help.vote);
 router.post('/sessions', help.startSession);
+router.post('/sessions/:id/context', authenticate, help.bindSession);
 
 admin.use(authenticate, requirePermission('support.manage'));
 admin.get('/categories', help.listAdminCategories);

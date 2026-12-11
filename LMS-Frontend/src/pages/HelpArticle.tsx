@@ -13,7 +13,7 @@ export default function HelpArticle() {
 }
 
 function ArticleView({ slug }: { slug: string }) {
-  const { search } = useOutletContext<HelpNavigation>();
+  const { search, userId } = useOutletContext<HelpNavigation>();
   const { state } = useLocation();
   const [article, setArticle] = useState<HelpArticleDetail | null>(null);
   const [error, setError] = useState('');
@@ -36,7 +36,7 @@ function ArticleView({ slug }: { slug: string }) {
     setVoting(true);
     setVoteError('');
     try {
-      const sessionId = await getOrStartHelpSession();
+      const sessionId = await getOrStartHelpSession(new URLSearchParams(search).get('courseId'), userId);
       const result = await helpService.vote(slug, helpful, sessionId);
       setVote(result.helpful);
     } catch (cause) {
