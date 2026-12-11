@@ -9,6 +9,14 @@ import { generateToken } from '../config/jwt.js';
 import { supportTicketSchema, supportTicketTables } from '../config/supportTicketSchema.js';
 import { seedHelpCenter } from '../scripts/seedHelpCenter.js';
 import { supportCalendarKey, supportDeadline } from '../services/supportBusinessHours.js';
+import { enqueueSupportEvent, supportEmailCanBeDelivered } from '../services/supportNotificationService.js';
+import { processEmailRetryQueue } from '../services/emailRetryWorker.js';
+
+const { sendMail } = vi.hoisted(() => ({ sendMail: vi.fn() }));
+vi.mock('nodemailer', () => {
+  const createTransport = () => ({ sendMail });
+  return { createTransport, default: { createTransport } };
+});
 
 const api = '/api/v1/support/tickets';
 const courseCategory = 'help-category-course-content';
@@ -243,5 +251,75 @@ describe('ticket SLA and rating lifecycle', () => {
     vi.setSystemTime(new Date('2027-01-09T10:00:00Z'));
     await request(app).post(url + '/replies').set(auth('learner')).send({ body: 'Please reopen this' }).expect(409);
     expect(row(id)).toMatchObject({ status: 'resolved', resolution_cycle: 1 });
+  });
+});
+
+describe('support notification delivery', () => {
+  const deliveries = (eventId: unknown) => db.prepare(`
+    SELECT d.user_id, d.notification_id, d.email_outbox_id, n.link, n.body, e.recipient, e.html_body, e.status
+    FROM support_event_deliveries d
+    JOIN notifications n ON n.id = d.notification_id
+    JOIN email_outbox e ON e.id = d.email_outbox_id
+    WHERE d.event_id = ? ORDER BY d.user_id
+  `).all(eventId) as {
+    user_id: string; notification_id: string; email_outbox_id: number; link: string;
+    body: string; recipient: string; html_body: string; status: string;
+  }[];
+
+  it('queues one generic, durable staff notification and email per event-recipient on retry', async () => {
+    const id = (await intake('learner', { subject: 'PRIVATE SUBJECT', body: 'PRIVATE MESSAGE' }).expect(201)).body.data.id;
+    const event = events(id).find(item => item.type === 'created')!;
+    const [delivery] = deliveries(event.id);
+    expect(deliveries(event.id)).toHaveLength(1);
+    expect(delivery).toMatchObject({ user_id: 'ta', link: '/support/queue/' + id, status: 'pending' });
+    expect(delivery.body + delivery.html_body).not.toMatch(/PRIVATE (SUBJECT|MESSAGE)/);
+    enqueueSupportEvent(String(event.id));
+    expect(deliveries(event.id)).toEqual([delivery]);
+    await request(app).get('/api/v1/notifications/' + delivery.notification_id).set(auth('ta')).expect(200);
+
+    db.prepare('DELETE FROM course_tas WHERE course_id = ? AND user_id = ?').run('alpha', 'ta');
+    expect(supportEmailCanBeDelivered(delivery.email_outbox_id, 'support_ticket', delivery.recipient)).toBe(false);
+    await request(app).get('/api/v1/notifications/' + delivery.notification_id).set(auth('ta')).expect(404);
+  });
+
+  it('sends a queued email once, reclaims stale support delivery, and abandons revoked recipients', async () => {
+    sendMail.mockReset().mockResolvedValue({});
+    vi.stubEnv('SMTP_HOST', 'synthetic.example.invalid');
+    try {
+      const ids = [];
+      for (let index = 0; index < 3; index += 1) {
+        const id = (await intake().expect(201)).body.data.id;
+        ids.push(deliveries(events(id).find(item => item.type === 'created')!.id)[0].email_outbox_id);
+      }
+      db.prepare("UPDATE email_outbox SET status = 'sending', last_attempt_at = datetime('now', '-21 minutes') WHERE id = ?")
+        .run(ids[1]);
+      db.prepare("UPDATE email_outbox SET recipient = 'old@example.invalid' WHERE id = ?").run(ids[2]);
+      await Promise.all([processEmailRetryQueue(), processEmailRetryQueue()]);
+      expect(sendMail).toHaveBeenCalledTimes(2);
+      expect(sendMail.mock.calls.map(([message]) => message.to)).toEqual(['ta@test.invalid', 'ta@test.invalid']);
+      const status = db.prepare('SELECT status FROM email_outbox WHERE id = ?');
+      expect(ids.map(id => status.get(id))).toEqual([{ status: 'sent' }, { status: 'sent' }, { status: 'abandoned' }]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('notifies the other side of a public reply and offers a CSAT link only to the requester', async () => {
+    const id = (await intake().expect(201)).body.data.id;
+    const url = api + '/' + id;
+    await request(app).post(url + '/notes').set(auth('ta')).send({ body: 'Internal support note' }).expect(201);
+    const note = events(id).find(item => item.type === 'note')!;
+    expect(deliveries(note.id)).toEqual([]);
+    await request(app).post(url + '/replies').query({ view: 'staff' }).set(auth('ta'))
+      .send({ body: 'Requester-facing support reply' }).expect(201);
+    const reply = events(id).find(item => item.type === 'reply')!;
+    expect(deliveries(reply.id)).toEqual([
+      expect.objectContaining({ user_id: 'learner', link: '/support/tickets/' + id }),
+    ]);
+    await request(app).patch(url + '/status').set(auth('ta')).send({ status: 'resolved' }).expect(204);
+    const resolved = events(id).find(item => item.type === 'status_changed' && item.to_value === 'resolved')!;
+    expect(deliveries(resolved.id)).toEqual([
+      expect.objectContaining({ user_id: 'learner', link: '/support/tickets/' + id + '?rate=1' }),
+    ]);
   });
 });

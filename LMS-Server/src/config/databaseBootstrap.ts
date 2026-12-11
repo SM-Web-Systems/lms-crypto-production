@@ -12,6 +12,7 @@ import { emailInvitationTables } from './emailInvitationSchema.js';
 import { roleRequestTables } from './roleRequestSchema.js';
 import { ammaWalletLinkTables } from './ammaWalletLinkSchema.js';
 import { supportTicketTables } from './supportTicketSchema.js';
+import { supportDeliveryTables } from './supportDeliverySchema.js';
 import { courseContentTables } from './courseContentSchema.js';
 import { pendingCourseCodeTables } from './pendingCourseCodeSchema.js';
 import { helpCenterTables } from './helpCenterSchema.js';
@@ -28,7 +29,7 @@ import { detectSchemaVersion } from '../scripts/migrateRewardTxnCheck.js';
 let initializeNew = false;
 export function requestNewDatabaseInitialization(): void { initializeNew = true; }
 
-additiveSchemaTables.push(...supportTicketTables);
+additiveSchemaTables.push(...supportTicketTables, ...supportDeliveryTables);
 
 const canonicalSql = fs.readFileSync(fileURLToPath(new URL('../../database/schema.sql', import.meta.url)), 'utf8');
 const required = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../database/required-schema.json', import.meta.url)), 'utf8')) as { tables: Record<string, string[]>; indexes: string[]; keys: Record<string, { primary: string[]; unique: string[][]; foreign: string[][] }> };
@@ -103,7 +104,8 @@ export function validateDatabase(db: SqliteDatabase, afterMigrations = false, fo
     if (additiveSchemaTables.includes(table.name)) {
       const actual = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(table.name) as {sql:string} | undefined;
       const normalize = (sql: string) => sql.replace(/\s+/g, ' ').trim();
-      const feature = supportTicketTables.includes(table.name) ? 'support tickets'
+      const feature = supportDeliveryTables.includes(table.name) ? 'support notifications'
+        : supportTicketTables.includes(table.name) ? 'support tickets'
         : fundingSchemaTables.includes(table.name) ? 'funding'
         : pushSchemaTables.includes(table.name) ? 'push'
         : webPushSchemaTables.includes(table.name) ? 'web push'

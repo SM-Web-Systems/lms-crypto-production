@@ -11,6 +11,7 @@ import {
 } from './supportAccessService.js';
 import { getSupportCalendar, supportBusinessMillisecondsBetween, supportDeadline } from './supportBusinessHours.js';
 import { firstStaffedSupportLevel } from './supportRoutingService.js';
+import { enqueueSupportEvent } from './supportNotificationService.js';
 
 export const supportStatuses = ['open', 'in_progress', 'waiting_on_user', 'resolved', 'closed'] as const;
 export const supportPriorities = ['low', 'normal', 'high', 'urgent'] as const;
@@ -152,15 +153,17 @@ function now(): string {
 }
 
 function recordEvent(ticket: SupportTicket, actorId: string | null, side: Side, event: SupportEventInput, at: string): void {
+  const eventId = randomUUID();
   execute(
     `INSERT INTO support_ticket_events (
       id, ticket_id, actor_id, actor_side, type, from_value, to_value, reason, queue, tenant_id, course_id,
       escalation_level, resolution_cycle, first_response_due, resolve_due, created_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [randomUUID(), ticket.id, actorId, side, event.type, event.from ?? null, event.to ?? null, event.reason ?? null,
+    [eventId, ticket.id, actorId, side, event.type, event.from ?? null, event.to ?? null, event.reason ?? null,
       ticket.queue, ticket.tenant_id, ticket.course_id, ticket.escalation_level,
       ticket.resolution_cycle, ticket.first_response_due, ticket.resolve_due, at],
   );
+  enqueueSupportEvent(eventId);
 }
 
 function writeMessage(ticket: SupportTicket, actor: SupportActor, body: string, internal: boolean, at: string, attachment?: Attachment): string {
