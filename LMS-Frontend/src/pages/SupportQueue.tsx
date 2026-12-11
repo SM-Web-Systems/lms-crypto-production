@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import SupportTicketList, { ticketLabel } from '../components/SupportTicketList';
+import SupportTicketList from '../components/SupportTicketList';
+import { ticketLabel } from '../utils/formatSupportTicket';
 import { courseService } from '../services/courseService';
 import { helpService, type HelpCategory } from '../services/helpService';
 import { ticketPriorities, ticketStatuses, type TicketFilters } from '../services/supportService';

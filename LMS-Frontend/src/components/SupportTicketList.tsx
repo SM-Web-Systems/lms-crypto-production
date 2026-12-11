@@ -2,11 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supportService, type TicketFilters, type TicketSummary, type TicketView } from '../services/supportService';
 import { getErrorMessage } from '../utils/apiError';
+import { ticketDate, ticketLabel } from '../utils/formatSupportTicket';
 
 const emptyFilters: TicketFilters = {};
 const buttonClass = 'min-h-11 rounded-lg border border-neutral-400 px-4 font-medium text-primary-dark';
-export const ticketLabel = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).replace(/_/g, ' ');
-export const ticketDate = (value: string) => new Date(value).toLocaleString();
 
 export default function SupportTicketList({ view, filters = emptyFilters }: { view: TicketView; filters?: TicketFilters }) {
   const [rows, setRows] = useState<TicketSummary[]>();

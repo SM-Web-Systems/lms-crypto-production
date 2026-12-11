@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ticketDate, ticketLabel } from '../components/SupportTicketList';
+import { ticketDate, ticketLabel } from '../utils/formatSupportTicket';
 import { useAuth } from '../context/useAuth';
 import { courseService } from '../services/courseService';
 import { helpService, type HelpCategory } from '../services/helpService';
