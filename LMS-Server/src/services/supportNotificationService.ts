@@ -20,7 +20,7 @@ type Event = SupportScope & {
   escalation_level: number;
 };
 
-type Ticket = SupportScope & { requester_id: string | null; assignee_id: string | null };
+type Ticket = SupportScope & { requester_id: string | null; assignee_id: string | null; priority: string };
 
 function readContext(eventId: string) {
   const event = queryOne<Event>('SELECT * FROM support_ticket_events WHERE id = ?', [eventId]);
@@ -78,6 +78,10 @@ export function enqueueSupportEvent(eventId: string): void {
       ...supportQueueRecipients(event, event.escalation_level, ticket.requester_id),
       ticket.assignee_id,
     ];
+    if (event.type === 'created' && ticket.priority === 'urgent') {
+      const levels = event.queue === 'course' ? [3] : [1, 2, 3];
+      for (const level of levels) recipients.push(...supportQueueRecipients(event, level, ticket.requester_id));
+    }
     const link = (message.audience === 'staff' ? '/support/queue/' : '/support/tickets/')
       + encodeURIComponent(event.ticket_id) + (resolved ? '?rate=1' : '');
     const reserve = db.prepare(`INSERT INTO support_event_deliveries (event_id, user_id)

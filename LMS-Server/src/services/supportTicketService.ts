@@ -83,8 +83,11 @@ export type NewTicket = CategorySelection & {
   attachment?: Attachment;
 };
 
-type EventType = 'billing_history_archived' | 'created' | 'routing_fallback' | 'reply' | 'note' | 'status_changed' | 'assigned' | 'moved' | 'escalated' | 'rated' | 'dispute_opened';
+type EventType = 'billing_history_archived' | 'created' | 'routing_fallback' | 'reply' | 'note' | 'status_changed' | 'assigned' | 'moved' | 'escalated' | 'rated'
+  | 'dispute_opened' | 'first_response_breached' | 'resolution_breached';
 type SupportEventInput = {
+  dedupeKey?: string;
+  notify?: boolean;
   type: EventType;
   from?: string | null;
   to?: string | null;
@@ -154,18 +157,19 @@ function now(): string {
   return new Date().toISOString();
 }
 
-function recordEvent(ticket: SupportTicket, actorId: string | null, side: Side, event: SupportEventInput, at: string): void {
+export function recordEvent(ticket: SupportTicket, actorId: string | null, side: Side, event: SupportEventInput, at: string): void {
   const eventId = randomUUID();
-  execute(
+  const result = execute(
     `INSERT INTO support_ticket_events (
       id, ticket_id, actor_id, actor_side, type, from_value, to_value, reason, queue, tenant_id, course_id,
-      escalation_level, resolution_cycle, first_response_due, resolve_due, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      escalation_level, resolution_cycle, first_response_due, resolve_due, dedupe_key, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(dedupe_key) DO NOTHING`,
     [eventId, ticket.id, actorId, side, event.type, event.from ?? null, event.to ?? null, event.reason ?? null,
       ticket.queue, ticket.tenant_id, ticket.course_id, ticket.escalation_level,
-      ticket.resolution_cycle, ticket.first_response_due, ticket.resolve_due, at],
+      ticket.resolution_cycle, ticket.first_response_due, ticket.resolve_due, event.dedupeKey ?? null, at],
   );
-  enqueueSupportEvent(eventId);
+  if (result && event.notify !== false) enqueueSupportEvent(eventId);
 }
 
 function writeMessage(ticket: SupportTicket, actor: SupportActor, body: string, internal: boolean, at: string, attachment?: Attachment): string {
