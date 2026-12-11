@@ -8,9 +8,12 @@ All paths below are under `/api/v1/help`. JSON successes use `{ success: true, d
 | --- | --- | --- |
 | GET `/categories` | — | Active categories with `id`, `slug`, `name`, `requiresCourse` and `subcategories` |
 | GET `/articles` | Optional `q`, category slug as `category`, and `limit` from 1 to 100 | Summaries with `id`, `slug`, `title`, `categoryId` and `categorySlug`. Exact title matches rank first, followed by title contains matches and then keyword or body matches. |
+| POST `/articles/search` | JSON object with optional `q` (up to 200 characters), `category` (slug up to 120 characters), and integer `limit` (1–100) | Same article summaries, ordering and visibility as GET `/articles`. |
 | GET `/articles/:slug` | — | Summary plus sanitized `bodyHtml`. Each successful GET adds one view. |
 | POST `/sessions` | Empty | 201 with `id` and `startedAt` |
 | POST `/articles/:slug/vote` | `{ helpful: boolean, helpSessionId: string }` | `{ helpful: boolean }` with the recorded vote. The first vote per article and session wins, and retries return that vote. |
+
+Send interactive search terms in the POST body. Keep terms in screen state across Help Centre navigation. Use GET `/articles` with its existing query parameters for compatibility with existing callers.
 
 Public articles must be published, have audience `public`, and belong to an active category. Drafts, deleted articles and `staff` articles return 404 on public detail and vote. Render `bodyHtml` with normal client-side HTML safety controls.
 
