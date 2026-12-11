@@ -80,7 +80,7 @@ function context(value: unknown): Record<string, string> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return supportInputError('Ticket context is invalid');
   const safe: Record<string, string> = {};
   const fields = {
-    pagePath: 500, browser: 80, errorId: 80, lessonOrQuiz: 120,
+    pagePath: 500, browser: 80, errorId: 80, lessonOrQuiz: 120, emailUsed: 254,
     submissionReference: 120, transactionReference: 120, amount: 40, transactionDate: 20,
   };
   for (const [field, max] of Object.entries(fields)) {
@@ -93,6 +93,7 @@ function context(value: unknown): Record<string, string> {
     safe.pagePath = path;
   }
   if (safe.errorId && !/^[a-z0-9_:-]+$/i.test(safe.errorId)) return supportInputError('Error ID is invalid');
+  if (safe.emailUsed && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(safe.emailUsed)) return supportInputError('Email used is invalid');
   return safe;
 }
 

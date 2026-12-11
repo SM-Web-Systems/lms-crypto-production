@@ -16,7 +16,7 @@ Endpoints are under `/api/v1/support/tickets` and require LMS authentication. JS
 | PATCH `/:id/category` | Takes `categoryId`, `subcategory`, optional `courseId` and `tenantId`. Returns 204. |
 | PUT `/:id/rating` | Takes integer `score` from 1 to 5. The requester can set or update one rating while the ticket is resolved. Returns 204. |
 
-Intake, replies and notes can use multipart with one `attachment` part (PNG, JPEG or PDF, up to 5 MiB). Encode multipart context as a JSON string. Attachments are downloaded as files through the API. The immutable ticket ID is suitable for ticket and CSAT deep links. Mobile intake uses `channel=mobile` and the same requester routes. Signed-out contact and access/login ticket activation await an approved contact path.
+Intake, replies and notes can use multipart with one `attachment` part (PNG, JPEG or PDF, up to 5 MiB). Encode multipart context as a JSON string. Attachments are downloaded as files through the API. The immutable ticket ID is suitable for ticket and CSAT deep links. Mobile intake uses `channel=mobile` and the same requester routes. Public GET `/api/v1/help/contact` returns `{ signedOutUrl, accessLoginEnabled }`. Leave `SUPPORT_SIGNED_OUT_CONTACT_URL` unset until the operator approves a public HTTPS destination. Access/login intake is enabled only when that destination is configured, and ticket creation still requires a signed-in requester.
 
 ## Action scope
 

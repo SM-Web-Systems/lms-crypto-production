@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { db, execute, query, queryOne } from '../config/database.js';
+import { signedOutSupportContact } from '../config/supportContact.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { ErrorCodes } from '../types/index.js';
 import { canAccessCourse } from './courseAccessService.js';
@@ -194,7 +195,8 @@ export function createSupportTicket(actor: SupportActor, input: NewTicket): Supp
   return db.transaction(() => {
     if (!actor.permissions.has('support.create')) return denied();
     const category = selectedCategory(input);
-    if (category.id === 'help-category-access-login' || category.slug === 'access-login') {
+    const accessLogin = category.id === 'help-category-access-login' || category.slug === 'access-login';
+    if (accessLogin && !signedOutSupportContact().accessLoginEnabled) {
       return conflict('Access and login ticket intake is not available yet');
     }
     if (input.paymentId && category.queue !== 'billing') return supportInputError('Payment links require a billing ticket');
@@ -221,6 +223,7 @@ export function createSupportTicket(actor: SupportActor, input: NewTicket): Supp
       resolution_cycle: 1, resolution_remaining_ms: null, first_responded_at: null, resolved_at: null, context_json: JSON.stringify(Object.fromEntries(Object.entries(input.context).filter(([key]) =>
         category.queue === 'billing' ? ['transactionReference', 'amount', 'transactionDate'].includes(key)
           : category.queue === 'course' ? ['lessonOrQuiz', 'submissionReference'].includes(key)
+          : accessLogin ? key === 'emailUsed'
           : category.slug === 'technical-error' && ['pagePath', 'browser', 'errorId'].includes(key)))), created_at: at, updated_at: at,
     };
     db.prepare(`INSERT INTO support_tickets (

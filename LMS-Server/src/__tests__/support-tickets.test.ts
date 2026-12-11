@@ -117,6 +117,27 @@ describe('ticket database upgrade', () => {
 });
 
 describe('ticket intake and scope', () => {
+  it('only offers signed-out contact and access/login intake with an approved HTTPS destination', async () => {
+    const contact = '/api/v1/help/contact';
+    const fields = { categoryId: 'help-category-access-login', subcategory: "Can't sign in", courseId: null };
+    try {
+      for (const value of ['', 'http://help.example.invalid', 'https://name:secret@help.example.invalid']) {
+        vi.stubEnv('SUPPORT_SIGNED_OUT_CONTACT_URL', value);
+        const response = await request(app).get(contact).expect(200);
+        expect(response.body.data).toEqual({ signedOutUrl: null, accessLoginEnabled: false });
+        await intake('learner', fields).expect(409);
+      }
+      vi.stubEnv('SUPPORT_SIGNED_OUT_CONTACT_URL', 'https://help.example.invalid/contact');
+      const response = await request(app).get(contact).expect(200);
+      expect(response.body.data).toEqual({ signedOutUrl: 'https://help.example.invalid/contact', accessLoginEnabled: true });
+      const created = await intake('learner', { ...fields, context: { emailUsed: 'learner@example.invalid' } }).expect(201);
+      expect(JSON.parse(String(row(created.body.data.id).context_json))).toEqual({ emailUsed: 'learner@example.invalid' });
+      await request(app).post(api).send(fields).expect(401);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('uses the authenticated requester, routes to a staffed TA, and links an existing help session', async () => {
     const session = await request(app).post('/api/v1/help/sessions').expect(201);
     const response = await intake('learner', { requesterId: 'other', helpSessionId: session.body.data.id }).expect(201);
