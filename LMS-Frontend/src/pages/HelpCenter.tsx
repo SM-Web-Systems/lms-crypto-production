@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowRight, BookOpen, CreditCard, FileCheck, HeartHandshake, KeyRound, Search, Settings, UserRound } from 'lucide-react';
 import { helpService, type HelpArticleSummary, type HelpCategory } from '../services/helpService';
 import { getErrorMessage } from '../utils/apiError';
+import SupportEntry from '../components/SupportEntry';
 
 const categoryIcons = {
   'account-profile': UserRound,
@@ -16,6 +17,7 @@ const categoryIcons = {
 
 export default function HelpCenter() {
   const [params, setParams] = useSearchParams();
+  const { state } = useLocation();
   const q = params.get('q') ?? '';
   const category = params.get('category') ?? '';
   const [categories, setCategories] = useState<HelpCategory[]>([]);
@@ -111,7 +113,7 @@ export default function HelpCenter() {
             <ul className="mt-4 divide-y divide-neutral-200 rounded-lg border border-neutral-200 bg-white">
               {articles.map(article => (
                 <li key={article.id}>
-                  <Link to={{ pathname: `/help/articles/${article.slug}`, search: params.toString() }}
+                  <Link to={{ pathname: `/help/articles/${article.slug}`, search: params.toString() }} state={state}
                     className="flex min-h-12 items-center justify-between gap-3 px-4 py-2 font-medium text-primary-dark hover:underline">
                     {article.title}<ArrowRight size={18} aria-hidden="true" className="shrink-0" />
                   </Link>
@@ -119,6 +121,9 @@ export default function HelpCenter() {
               ))}
             </ul>
           )}
+          <div className="mt-6">
+            <SupportEntry category={category || undefined} courseId={params.get('courseId') ?? undefined} />
+          </div>
         </section>
       </div>
     </>

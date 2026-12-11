@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { getOrStartHelpSession, helpService, type HelpArticleDetail } from '../services/helpService';
 import { getErrorMessage } from '../utils/apiError';
+import SupportEntry from '../components/SupportEntry';
 import DOMPurify from '../utils/purify';
 
 export default function HelpArticle() {
@@ -12,6 +13,7 @@ export default function HelpArticle() {
 
 function ArticleView({ slug }: { slug: string }) {
   const [params] = useSearchParams();
+  const { state } = useLocation();
   const [article, setArticle] = useState<HelpArticleDetail | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -45,7 +47,7 @@ function ArticleView({ slug }: { slug: string }) {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-7 sm:px-8 sm:py-10">
-      <Link to={back} className="inline-flex min-h-11 items-center gap-2 font-medium text-primary-dark hover:underline">
+      <Link to={back} state={state} className="inline-flex min-h-11 items-center gap-2 font-medium text-primary-dark hover:underline">
         <ArrowLeft size={18} aria-hidden="true" /> Help Centre
       </Link>
       {!article && !error && <p role="status" className="mt-4">Loading article…</p>}
@@ -77,11 +79,8 @@ function ArticleView({ slug }: { slug: string }) {
             {voteError && <p role="alert" className="mt-3 text-red-700">{voteError}</p>}
             {vote !== null && <p role="status" className="mt-3">Thanks for your feedback.</p>}
             {vote === false && (
-              <div className="mt-4 flex flex-wrap items-center gap-3">
-                <button type="button" disabled className="min-h-11 rounded-lg border border-neutral-300 px-4 text-neutral-600">
-                  Contact support
-                </button>
-                <span className="text-neutral-700">Coming soon</span>
+              <div className="mt-4">
+                <SupportEntry category={article.categorySlug} article={slug} courseId={params.get('courseId') ?? undefined} />
               </div>
             )}
           </section>

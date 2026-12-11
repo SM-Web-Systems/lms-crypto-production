@@ -3,7 +3,7 @@ import { authenticate } from '../middleware/auth.js';
 import { requirePermission, requirePlatformBillingAdmin } from '../middleware/rbac.js';
 import { query, queryOne, execute, db } from '../config/database.js';
 import { AuthRequest } from '../types/index.js';
-import { v4 as uuidv4 } from 'uuid';
+import { createPaymentDispute } from '../services/paymentDisputeService.js';
 
 const router = Router();
 
@@ -20,19 +20,12 @@ router.post(
       return;
     }
 
-    const payment = queryOne<{ id: string; status: string }>('SELECT id, status FROM payments WHERE id = ?', [paymentId]);
-    if (!payment) {
+    const dispute = createPaymentDispute(paymentId, reason, req.user!.userId);
+    if (!dispute) {
       res.status(404).json({ success: false, error: { message: 'Payment not found' } });
       return;
     }
 
-    const disputeId = uuidv4();
-    execute(
-      'INSERT INTO disputes (id, payment_id, reason, created_by) VALUES (?, ?, ?, ?)',
-      [disputeId, paymentId, reason, req.user!.userId],
-    );
-
-    const dispute = queryOne<Record<string, unknown>>('SELECT * FROM disputes WHERE id = ?', [disputeId]);
     res.status(201).json({ success: true, data: { dispute } });
   },
 );

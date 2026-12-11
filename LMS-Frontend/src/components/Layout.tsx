@@ -117,6 +117,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const navigationMap: Record<string, Array<{ name: string; path: string; icon: typeof LayoutDashboard }>> = {
     admin: [
       { name: 'Dashboard', path: '/admin', icon: LayoutDashboard },
+      { name: 'Support queue', path: '/support/queue', icon: BookOpen },
       { name: 'Students', path: '/admin/students', icon: Users },
       { name: 'Submissions', path: '/admin/submissions', icon: FileText },
       { name: 'Course', path: '/admin/course', icon: BookOpen },
@@ -136,6 +137,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     ],
     lecturer: [
       { name: 'Dashboard', path: '/lecturer', icon: LayoutDashboard },
+      { name: 'Support queue', path: '/support/queue', icon: BookOpen },
       { name: 'Course Editor', path: '/lecturer/course', icon: BookOpen },
       { name: 'Quizzes', path: '/lecturer/quizzes', icon: ClipboardList },
       { name: 'Submissions', path: '/lecturer/submissions', icon: FileText },
@@ -146,6 +148,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     ],
     'teaching-assistant': [
       { name: 'Dashboard', path: '/ta', icon: LayoutDashboard },
+      { name: 'Support queue', path: '/support/queue', icon: BookOpen },
       ...sharedPartnerNav,
     ],
     sponsor: [
@@ -295,6 +298,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           </div>
           <div className="flex items-center gap-3 sm:gap-4">
             <Link to="/help" className="inline-flex min-h-11 items-center font-medium text-primary-dark hover:underline">Help</Link>
+            {canAccessPath(user, "/support/tickets") && <Link to="/support/tickets" className="inline-flex min-h-11 items-center font-medium text-primary-dark hover:underline">My tickets</Link>}
             <NotificationBell />
             <div className="relative" ref={userMenuRef}>
               <button

@@ -111,6 +111,9 @@ export const supportService = {
   async assign(id: string, assigneeId: string) {
     await api.patch(ticketPath(id) + '/assignment', { assigneeId });
   },
+  async openDispute(id: string, reason: string) {
+    await api.post(ticketPath(id) + '/dispute', { reason });
+  },
   async escalate(id: string, reason: string) {
     await api.post(ticketPath(id) + '/escalations', { reason });
   },

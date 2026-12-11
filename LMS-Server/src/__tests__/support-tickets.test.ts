@@ -200,6 +200,19 @@ describe('ticket intake and scope', () => {
     expect(row(id)).toMatchObject({ payment_id: 'payment-a', tenant_id: 'a' });
     await staffDetail(id, 'plain').expect(404);
     await staffDetail(id, 'wrong-extended').expect(404);
+    const disputeRequest = (staff: string) => request(app).post(url + '/dispute').set(auth(staff)).send({ reason: 'Review this charge' });
+    await disputeRequest('learner').expect(404);
+    await disputeRequest('plain').expect(404);
+    await disputeRequest('wrong-extended').expect(404);
+    const opened = await disputeRequest('extended').expect(200);
+    const retried = await disputeRequest('extended').expect(200);
+    expect(retried.body.data).toEqual(opened.body.data);
+    expect(db.prepare('SELECT id, payment_id, created_by FROM disputes').all()).toEqual([
+      { id: opened.body.data.disputeId, payment_id: 'payment-a', created_by: 'extended' },
+    ]);
+    expect(events(id).filter(event => event.type === 'dispute_opened')).toEqual([
+      expect.objectContaining({ to_value: opened.body.data.disputeId, queue: 'billing' }),
+    ]);
     const note = await request(app).post(url + '/notes').set(auth('extended')).field('body', 'Private billing note')
       .attach('attachment', png, 'billing.png').expect(201);
     const noteFile = url + '/attachments/' + note.body.data.id;
@@ -212,6 +225,7 @@ describe('ticket intake and scope', () => {
     expect(newQueue.body.data.subject).toMatch(/^Support request #/);
     expect(newQueue.body.data.messages).toEqual([]);
     expect(newQueue.body.data.paymentId).toBeUndefined();
+    await disputeRequest('plain').expect(403);
     await request(app).get(noteFile).set(auth('plain')).query({ view: 'staff' }).expect(404);
     const own = await request(app).get(url).set(auth('learner')).expect(200);
     expect(own.body.data.messages.map((message: { body: string }) => message.body)).toEqual(['Original private history']);

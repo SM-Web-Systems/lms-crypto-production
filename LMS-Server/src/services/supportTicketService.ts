@@ -5,6 +5,7 @@ import { AppError } from '../middleware/errorHandler.js';
 import { ErrorCodes } from '../types/index.js';
 import { canAccessCourse } from './courseAccessService.js';
 import { isSponsorScopedPayment } from './paymentService.js';
+import { createPaymentDispute } from './paymentDisputeService.js';
 import {
   canAddTicketNote, canAssignTicket, canChangeTicketStatus, canDownloadTicketAttachment, canMoveTicket,
   canRateTicket, canReadTicketMessage, canReplyToTicket, canViewTicket, canWorkAdministrativeQueue,
@@ -82,7 +83,7 @@ export type NewTicket = CategorySelection & {
   attachment?: Attachment;
 };
 
-type EventType = 'billing_history_archived' | 'created' | 'routing_fallback' | 'reply' | 'note' | 'status_changed' | 'assigned' | 'moved' | 'escalated' | 'rated';
+type EventType = 'billing_history_archived' | 'created' | 'routing_fallback' | 'reply' | 'note' | 'status_changed' | 'assigned' | 'moved' | 'escalated' | 'rated' | 'dispute_opened';
 type SupportEventInput = {
   type: EventType;
   from?: string | null;
@@ -442,6 +443,21 @@ export function writeSupportNote(actor: SupportActor, id: string, body: string, 
     recordEvent(ticket, actor.id, 'staff', { type: 'note', to: messageId }, at);
     return messageId;
   }).immediate();
+}
+
+export function openSupportPaymentDispute(actor: SupportActor, id: string, reason: string): string {
+  return db.transaction(() => {
+    const ticket = visibleTicket(actor, id, 'staff');
+    if (ticket.queue !== 'billing' || !actor.permissions.has('billing.waive')) return denied();
+    if (!ticket.payment_id) return conflict('This ticket has no linked payment');
+    const existing = queryOne<{ id: string }>(`SELECT id FROM disputes WHERE payment_id = ?
+      AND status IN ('open', 'under_review') ORDER BY created_at, id LIMIT 1`, [ticket.payment_id]);
+    if (existing) return existing.id;
+    const dispute = createPaymentDispute(ticket.payment_id, reason, actor.id);
+    if (!dispute) return conflict('The linked payment is unavailable');
+    recordEvent(ticket, actor.id, 'staff', { type: 'dispute_opened', to: dispute.id }, now());
+    return dispute.id;
+  })();
 }
 
 export function setSupportStatus(actor: SupportActor, id: string, status: TicketStatus): void {

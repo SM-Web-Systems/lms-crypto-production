@@ -6,7 +6,7 @@ import type { AuthRequest } from '../types/index.js';
 import { supportActor } from '../services/supportAccessService.js';
 import {
   assignSupportTicket, createSupportTicket, downloadSupportAttachment, escalateSupportTicket,
-  getAssignableSupportStaff, getSupportTicket, listSupportTickets, moveSupportTicket, rateSupportTicket,
+  getAssignableSupportStaff, getSupportTicket, listSupportTickets, moveSupportTicket, openSupportPaymentDispute, rateSupportTicket,
   setSupportStatus, supportInputError, supportPriorities, supportStatuses, writeSupportNote, writeSupportReply,
 } from '../services/supportTicketService.js';
 
@@ -161,6 +161,11 @@ router.get('/tickets/:id/assignees', (req: AuthRequest, res) => {
 router.patch('/tickets/:id/assignment', (req: AuthRequest, res) => {
   assignSupportTicket(actor(req), req.params.id, text(input(req).assigneeId, 'Assignee'));
   res.sendStatus(204);
+});
+
+router.post('/tickets/:id/dispute', (req: AuthRequest, res) => {
+  const disputeId = openSupportPaymentDispute(actor(req), req.params.id, text(input(req).reason, 'Reason', 1000));
+  res.status(200).json({ success: true, data: { disputeId } });
 });
 
 router.post('/tickets/:id/escalations', (req: AuthRequest, res) => {

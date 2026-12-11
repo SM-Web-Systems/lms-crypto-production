@@ -181,6 +181,14 @@ const AdminDashboard: React.FC = () => {
 
   const quickActions = [
     {
+      to: '/support/queue',
+      title: 'Support queue',
+      blurb: 'Review helpdesk tickets',
+      icon: FileText,
+      gradient: 'from-sky-100/80 via-white to-neutral-50',
+      iconBg: 'bg-sky-500/15 text-primary-dark',
+    },
+    {
       to: '/admin/students',
       title: 'Students',
       blurb: 'Roster & accounts',
