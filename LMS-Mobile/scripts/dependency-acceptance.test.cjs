@@ -180,3 +180,51 @@ test('the actual EAS project generator merges configuration through the patched 
     rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('legacy tooling uses the patched glob with sync and callback matching', async () => {
+  const { mkdtemp, mkdir, writeFile, rm } = require('node:fs/promises');
+  const { tmpdir } = require('node:os');
+  const { promisify } = require('node:util');
+  const fixture = await mkdtemp(join(tmpdir(), 'lms-legacy-glob-'));
+  try {
+    await mkdir(join(fixture, 'ignored'));
+    await writeFile(join(fixture, 'lesson.js'), 'lesson');
+    await writeFile(join(fixture, 'ignored', 'skip.js'), 'skip');
+    for (const consumer of ['jest-config', 'test-exclude', '@react-native/codegen', 'rimraf']) {
+      const fromConsumer = createRequire(require.resolve(`${consumer}/package.json`));
+      const glob = fromConsumer('glob');
+      const options = { cwd: fixture, nodir: true, ignore: ['ignored/**'] };
+      assert.deepEqual(glob.sync('**/*.js', options), ['lesson.js']);
+      assert.deepEqual(await promisify(glob)('**/*.js', options), ['lesson.js']);
+      assert.equal(glob.hasMagic('*.js'), true);
+      assert.equal(glob.hasMagic('lesson.js'), false);
+    }
+  } finally {
+    await rm(fixture, { recursive: true, force: true });
+  }
+});
+
+test('EAS and Expo CLI keep their local archive operations with patched tar', async () => {
+  const { mkdtemp, mkdir, writeFile, readFile, rm } = require('node:fs/promises');
+  const { tmpdir } = require('node:os');
+  const fixture = await mkdtemp(join(tmpdir(), 'lms-build-archive-'));
+  try {
+    const src = join(fixture, 'source');
+    const dst = join(fixture, 'destination');
+    const zip = join(fixture, 'fixture.tgz');
+    await mkdir(src);
+    await mkdir(dst);
+    await writeFile(join(src, 'lesson.txt'), 'synthetic archive');
+    const easTar = createRequire(require.resolve('eas-cli/package.json'))('tar');
+    const fromExpo = createRequire(require.resolve('expo/package.json'));
+    const fromCli = createRequire(fromExpo.resolve('@expo/cli/package.json'));
+    await easTar.create({ cwd: src, file: zip, prefix: 'project', gzip: true, portable: true }, ['lesson.txt']);
+    const entries = [];
+    await easTar.list({ file: zip, onentry: entry => entries.push(entry.path) });
+    assert.deepEqual(entries, ['project/lesson.txt']);
+    await fromCli('tar').extract({ cwd: dst, file: zip, strip: 1 });
+    assert.equal(await readFile(join(dst, 'lesson.txt'), 'utf8'), 'synthetic archive');
+  } finally {
+    await rm(fixture, { recursive: true, force: true });
+  }
+});
