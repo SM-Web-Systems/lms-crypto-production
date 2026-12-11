@@ -92,11 +92,11 @@ describe('ticket database upgrade', () => {
     try {
       upgraded.exec(canonical.slice(0, boundary));
       upgraded.exec("INSERT INTO users (id, name, email, password_hash) VALUES ('legacy', 'Legacy', 'legacy@test.invalid', 'unused')");
-      const foreignKeyBaseline = validateDatabase(upgraded);
+      validateDatabase(upgraded);
       expect(upgraded.prepare(definitions).all(...supportTicketTables)).toEqual([]);
       upgraded.exec(supportTicketSchema);
       upgraded.exec(supportTicketSchema);
-      validateDatabase(upgraded, true, foreignKeyBaseline);
+      validateDatabase(upgraded);
       const normalized = (database: Database.Database) =>
         (database.prepare(definitions).all(...supportTicketTables) as Array<{ name: string; sql: string }>)
           .map(record => ({ ...record, sql: record.sql.replace(/\r\n/g, '\n') }));

@@ -155,8 +155,8 @@ function recordEvent(ticket: SupportTicket, actorId: string | null, side: Side, 
   execute(
     `INSERT INTO support_ticket_events (
       id, ticket_id, actor_id, actor_side, type, from_value, to_value, reason, queue, tenant_id, course_id,
-      escalation_level, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      escalation_level, resolution_cycle, first_response_due, resolve_due, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [randomUUID(), ticket.id, actorId, side, event.type, event.from ?? null, event.to ?? null, event.reason ?? null,
       ticket.queue, ticket.tenant_id, ticket.course_id, ticket.escalation_level,
       ticket.resolution_cycle, ticket.first_response_due, ticket.resolve_due, at],
