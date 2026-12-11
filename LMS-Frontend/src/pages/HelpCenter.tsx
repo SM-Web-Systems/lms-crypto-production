@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useOutletContext } from 'react-router-dom';
 import { ArrowRight, BookOpen, CreditCard, FileCheck, HeartHandshake, KeyRound, Search, Settings, UserRound } from 'lucide-react';
-import { helpService, type HelpArticleSummary, type HelpCategory } from '../services/helpService';
+import { getOrStartHelpSession, helpService, type HelpArticleSummary, type HelpCategory } from '../services/helpService';
 import { getErrorMessage } from '../utils/apiError';
 import type { HelpNavigation } from '../components/HelpLayout';
 import SupportEntry from '../components/SupportEntry';
+import { useAuth } from '../context/useAuth';
 
 const categoryIcons = {
   'account-profile': UserRound,
@@ -18,8 +19,11 @@ const categoryIcons = {
 
 export default function HelpCenter() {
   const { query, setQuery, search } = useOutletContext<HelpNavigation>();
-  const category = new URLSearchParams(search).get('category') ?? '';
+  const { user } = useAuth();
   const { state } = useLocation();
+  const params = new URLSearchParams(search);
+  const category = params.get('category') ?? '';
+  const courseId = params.get('courseId');
   const [categories, setCategories] = useState<HelpCategory[]>([]);
   const [articles, setArticles] = useState<HelpArticleSummary[] | null>(null);
   const [categoryError, setCategoryError] = useState('');
@@ -39,11 +43,21 @@ export default function HelpCenter() {
     const controller = new AbortController();
     setArticles(null);
     setSearchError('');
-    helpService.listArticles({ q: query, category }, controller.signal).then(setArticles).catch(error => {
+    async function searchArticles() {
+      let helpSessionId = await getOrStartHelpSession(courseId, user?.id).catch(() => undefined);
+      if (helpSessionId && user && !controller.signal.aborted) {
+        helpSessionId = await helpService.bindSession(helpSessionId, courseId, controller.signal)
+          .then(() => helpSessionId, () => undefined);
+      }
+      if (controller.signal.aborted) return;
+      const articles = await helpService.listArticles({ q: query, category, helpSessionId }, controller.signal);
+      if (!controller.signal.aborted) setArticles(articles);
+    }
+    void searchArticles().catch(error => {
       if (!controller.signal.aborted) setSearchError(getErrorMessage(error));
     });
     return () => controller.abort();
-  }, [query, category, retry]);
+  }, [query, category, courseId, retry, user]);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -80,7 +94,7 @@ export default function HelpCenter() {
         <section aria-labelledby="help-topics">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 id="help-topics" className="text-xl font-semibold">Browse by topic</h2>
-            {category && <Link to={categoryLink()} className="inline-flex min-h-11 items-center text-primary-dark underline">Clear topic filter</Link>}
+            {category && <Link to={categoryLink()} state={state} className="inline-flex min-h-11 items-center text-primary-dark underline">Clear topic filter</Link>}
           </div>
           {categoryError && <p role="alert" className="text-red-700">{categoryError}</p>}
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -89,7 +103,7 @@ export default function HelpCenter() {
               const active = category === item.slug;
               return (
                 <li key={item.id}>
-                  <Link to={categoryLink(item.slug)} aria-current={active ? 'true' : undefined}
+                  <Link to={categoryLink(item.slug)} state={state} aria-current={active ? 'true' : undefined}
                     className={`flex min-h-14 items-center gap-3 rounded-lg border px-3 py-2 font-medium hover:border-primary-dark ${active ? 'border-primary-dark bg-neutral-100' : 'border-neutral-200 bg-white'}`}>
                     <Icon size={20} aria-hidden="true" className="shrink-0 text-primary-dark" />
                     {item.name}
@@ -118,7 +132,7 @@ export default function HelpCenter() {
             </ul>
           )}
           <div className="mt-6">
-            <SupportEntry category={category || undefined} courseId={new URLSearchParams(search).get('courseId') ?? undefined} />
+            <SupportEntry category={category || undefined} courseId={courseId ?? undefined} />
           </div>
         </section>
       </div>

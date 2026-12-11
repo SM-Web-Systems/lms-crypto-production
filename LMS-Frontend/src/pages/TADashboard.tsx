@@ -24,6 +24,8 @@ import {
   Undo2,
 } from 'lucide-react';
 import { getErrorMessage } from '../utils/apiError';
+import { hasCapability } from '../utils/authorization';
+import { SupportAnalyticsPanel } from '../components/SupportAnalyticsPanel';
 
 const TADashboard: React.FC = () => {
   const { user } = useAuth();
@@ -105,6 +107,7 @@ const TADashboard: React.FC = () => {
 
   return (
     <div className="pb-10 space-y-6">
+      {hasCapability(user, 'support.course_queue') && <SupportAnalyticsPanel mine />}
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>

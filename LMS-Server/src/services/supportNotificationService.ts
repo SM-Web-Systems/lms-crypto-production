@@ -9,6 +9,7 @@ import { insertOutboxEntry } from './emailService.js';
 import { renderTemplate } from './emailTemplateService.js';
 
 export const supportNotificationType = 'support_ticket';
+export const supportDigestType = 'support_weekly_digest';
 
 type Event = SupportScope & {
   id: string;
@@ -121,6 +122,15 @@ export function supportNotificationCanBeDelivered(notificationId: string, notifi
 }
 
 export function supportEmailCanBeDelivered(emailOutboxId: number, emailType: string, recipient: string): boolean {
+  if (emailType === supportDigestType) {
+    const user = queryOne<{ id: string; idempotency_key: string | null }>(
+      'SELECT u.id, e.idempotency_key FROM email_outbox e JOIN users u ON u.email = e.recipient WHERE e.id = ? AND u.email = ?',
+      [emailOutboxId, recipient],
+    );
+    if (!user || !user.idempotency_key?.endsWith(':' + user.id) || !eligibleSupportUser(user.id)) return false;
+    const actor = supportActor(user.id);
+    return actor.adminTier === 'super-admin' && actor.permissions.has('support.manage') && actor.permissions.has('tenant.manage');
+  }
   if (emailType !== supportNotificationType) return true;
   return deliveryStillAllowed(queryOne<Delivery>(
     `SELECT d.event_id, d.user_id FROM support_event_deliveries d JOIN users u ON u.id = d.user_id

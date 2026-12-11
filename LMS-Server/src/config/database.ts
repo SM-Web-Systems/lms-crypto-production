@@ -19,6 +19,7 @@ import { pushSchema } from './pushSchema.js';
 import { helpCenterSchema } from './helpCenterSchema.js';
 import { supportTicketSchema } from './supportTicketSchema.js';
 import { supportDeliverySchema } from './supportDeliverySchema.js';
+import { supportTelemetrySchema } from './supportTelemetrySchema.js';
 import { webPushSchema } from './webPushSchema.js';
 import { offlineLearningSchema } from './offlineLearningSchema.js';
 import { courseContentSchema } from './courseContentSchema.js';
@@ -2039,6 +2040,7 @@ startupMigrations.push(() => db.exec(pendingCourseCodeSchema));
 startupMigrations.push(() => db.exec(helpCenterSchema));
 startupMigrations.push(() => db.exec(supportTicketSchema));
 startupMigrations.push(() => db.exec(supportDeliverySchema));
+startupMigrations.push(() => db.exec(supportTelemetrySchema));
 
 // One transaction owns schema changes, RBAC seeds, and default data. Preflight
 // ran read-only; a failed upgrade must not leave earlier writes committed.

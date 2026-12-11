@@ -93,7 +93,7 @@ describe('Public Help Centre', () => {
     await visitor.type(screen.getByRole('searchbox', { name: 'Search help articles' }), 'password');
     await visitor.click(screen.getByRole('button', { name: 'Search' }));
     await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(
-      '/help/articles/search', { q: 'password', category: 'access-login' }, { signal: expect.any(AbortSignal) },
+      '/help/articles/search', { q: 'password', category: 'access-login', helpSessionId: sessionId }, { signal: expect.any(AbortSignal) },
     ));
     expect(screen.getByTestId('help-test-path')).toHaveTextContent(/^\/help\?category=access-login$/);
     const result = await screen.findByRole('link', { name: article.title });
@@ -121,7 +121,7 @@ describe('Public Help Centre', () => {
     routes('/help?q=older-term&courseId=course-123');
     const result = await screen.findByRole('link', { name: article.title });
     expect(mocks.post).toHaveBeenCalledWith(
-      '/help/articles/search', { q: 'older-term', category: '' }, { signal: expect.any(AbortSignal) },
+      '/help/articles/search', { q: 'older-term', category: '', helpSessionId: sessionId }, { signal: expect.any(AbortSignal) },
     );
     expect(result).toHaveAttribute('href', '/help/articles/cannot-sign-in?courseId=course-123');
     expect(screen.getByTestId('help-test-path')).toHaveTextContent(/^\/help\?courseId=course-123$/);
