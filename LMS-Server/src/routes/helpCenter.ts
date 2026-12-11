@@ -16,6 +16,7 @@ router.get('/contact', (_req, res) => {
 });
 router.get('/categories', help.listCategories);
 router.get('/articles', help.listArticles);
+router.post('/articles/search', help.searchArticles);
 router.get('/articles/:slug', help.getArticle);
 router.post('/articles/:slug/vote', help.vote);
 router.post('/sessions', help.startSession);

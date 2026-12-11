@@ -86,8 +86,8 @@ export const helpService = {
     const { data } = await api.get<Result<HelpCategory[]>>('/help/categories', { signal });
     return data.data;
   },
-  async listArticles(params: { q?: string; category?: string; limit?: number }, signal?: AbortSignal) {
-    const { data } = await api.get<Result<HelpArticleSummary[]>>('/help/articles', { params, signal });
+  async listArticles(input: { q?: string; category?: string; limit?: number }, signal?: AbortSignal) {
+    const { data } = await api.post<Result<HelpArticleSummary[]>>('/help/articles/search', input, { signal });
     return data.data;
   },
   async getArticle(slug: string, signal?: AbortSignal) {

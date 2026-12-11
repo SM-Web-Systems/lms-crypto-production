@@ -1,4 +1,4 @@
-import express, { type Request } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -63,7 +63,7 @@ import disputeRoutes from './routes/disputes.js';
 import nftMetadataRoutes from './routes/nftMetadata.js';
 import accountDeletionRoutes from './routes/accountDeletion.js';
 import adminDeletionRoutes from './routes/adminDeletion.js';
-import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { AppError, errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { requestLogger } from './middleware/requestLogger.js';
 import { getPublicHealthStatus } from './services/healthCheckService.js';
 import { getReadinessStatus } from './services/readinessService.js';
@@ -75,6 +75,7 @@ import { authenticate } from './middleware/auth.js';
 import { requirePermission } from './middleware/rbac.js';
 import { writerHoldGuard } from './middleware/writerHoldGuard.js';
 import { limitPaths } from './middleware/scopedLimiter.js';
+import { ErrorCodes } from './types/index.js';
 
 dotenv.config();
 
@@ -267,6 +268,12 @@ app.use('/api/v1', cspReportRoutes);
 // Body parsing middleware
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
+app.use('/api/v1/help/articles/search', (err: Error & { type?: string }, _req: Request, res: Response, next: NextFunction) => {
+  // The parser error can contain the submitted search text.
+  if (err.type !== 'entity.parse.failed') return next(err);
+  res.set('Cache-Control', 'no-store');
+  next(new AppError('Provide a valid JSON object', 400, ErrorCodes.VALIDATION_ERROR));
+});
 
 // Health checks (no rate limit)
 /**

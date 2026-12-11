@@ -14,6 +14,8 @@ import { enqueueSupportEvent, supportEmailCanBeDelivered } from '../services/sup
 import { processEmailRetryQueue } from '../services/emailRetryWorker.js';
 import { processPushOutbox, type PushMessage } from '../services/pushDeliveryService.js';
 import { processWebPushOutbox } from '../services/webPushService.js';
+import { runSupportSla, supportSlaLock } from '../services/supportSlaWorker.js';
+import { acquireLock, releaseLock } from '../services/rewards/rewardSchedulerLock.js';
 
 const { sendMail } = vi.hoisted(() => ({ sendMail: vi.fn() }));
 vi.mock('nodemailer', () => {
@@ -91,6 +93,55 @@ beforeEach(() => {
   fixtures();
 });
 afterEach(() => vi.useRealTimers());
+
+describe('SLA scheduler', () => {
+  it('honors the lease and business-time spacing and queues each escalation once', async () => {
+    vi.setSystemTime(new Date('2026-12-11T06:00:00.000Z'));
+    db.prepare('UPDATE support_categories SET sla_first_response_min = 60 WHERE id = ?').run(courseCategory);
+    const created = await intake().expect(201);
+    const id = created.body.data.id as string;
+    const firstRun = new Date('2026-12-11T07:15:00.000Z');
+    expect(acquireLock(supportSlaLock, 'other-worker', 60000)).toBe(true);
+    expect(runSupportSla(firstRun)).toBe(false);
+    expect(row(id).escalation_level).toBe(1);
+    expect(releaseLock(supportSlaLock, 'other-worker')).toBe(true);
+    expect(runSupportSla(firstRun)).toBe(true);
+    runSupportSla(firstRun);
+    expect(row(id)).toMatchObject({ assignee_id: 'lecturer', escalation_level: 2 });
+    const first = events(id).filter(event => event.type === 'escalated');
+    expect(first).toHaveLength(1);
+    expect(db.prepare('SELECT user_id FROM support_event_deliveries WHERE event_id = ?').all(first[0].id))
+      .toEqual([{ user_id: 'lecturer' }]);
+    runSupportSla(new Date('2026-12-11T08:14:00.000Z'));
+    expect(row(id).escalation_level).toBe(2);
+    runSupportSla(new Date('2026-12-11T08:15:00.000Z'));
+    runSupportSla(new Date('2026-12-11T09:15:00.000Z'));
+    expect(row(id)).toMatchObject({ assignee_id: 'extended', escalation_level: 3 });
+    expect(events(id).filter(event => event.type === 'first_response_breached')).toHaveLength(1);
+    expect(events(id).filter(event => event.type === 'escalated')).toHaveLength(2);
+  });
+
+  it('alerts for a late resolution before the tick and keeps reopened cycles distinct', async () => {
+    vi.setSystemTime(new Date('2026-12-11T06:00:00.000Z'));
+    db.prepare('UPDATE support_categories SET sla_resolve_min = 30 WHERE id = ?').run(courseCategory);
+    const created = await intake().expect(201);
+    const id = created.body.data.id as string;
+    await request(app).post(`${api}/${id}/replies`).query({ view: 'staff' }).set(auth('ta'))
+      .send({ body: 'I can help.' }).expect(201);
+    vi.setSystemTime(new Date('2026-12-11T06:40:00.000Z'));
+    await request(app).patch(`${api}/${id}/status`).set(auth('ta')).send({ status: 'resolved' }).expect(204);
+    await request(app).post(`${api}/${id}/replies`).set(auth('learner')).send({ body: 'It still happens.' }).expect(201);
+    runSupportSla(new Date('2026-12-11T07:30:00.000Z'));
+    runSupportSla(new Date('2026-12-11T08:30:00.000Z'));
+    const breaches = events(id).filter(event => event.type === 'resolution_breached');
+    expect(breaches.map(event => event.resolution_cycle)).toEqual([1, 2]);
+    expect(events(id).filter(event => event.type === 'first_response_breached')).toHaveLength(0);
+    for (const breach of breaches) {
+      expect(db.prepare('SELECT user_id FROM support_event_deliveries WHERE event_id = ?').all(breach.id))
+        .toEqual([{ user_id: 'ta' }]);
+    }
+  });
+});
 
 describe('ticket database upgrade', () => {
   it('passes bootstrap validation before and after an idempotent pre-ticket upgrade', () => {

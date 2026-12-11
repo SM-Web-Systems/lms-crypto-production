@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useOutletContext } from 'react-router-dom';
 import { ArrowRight, BookOpen, CreditCard, FileCheck, HeartHandshake, KeyRound, Search, Settings, UserRound } from 'lucide-react';
 import { helpService, type HelpArticleSummary, type HelpCategory } from '../services/helpService';
 import { getErrorMessage } from '../utils/apiError';
+import type { HelpNavigation } from '../components/HelpLayout';
 import SupportEntry from '../components/SupportEntry';
 
 const categoryIcons = {
@@ -16,10 +17,9 @@ const categoryIcons = {
 };
 
 export default function HelpCenter() {
-  const [params, setParams] = useSearchParams();
+  const { query, setQuery, search } = useOutletContext<HelpNavigation>();
+  const category = new URLSearchParams(search).get('category') ?? '';
   const { state } = useLocation();
-  const q = params.get('q') ?? '';
-  const category = params.get('category') ?? '';
   const [categories, setCategories] = useState<HelpCategory[]>([]);
   const [articles, setArticles] = useState<HelpArticleSummary[] | null>(null);
   const [categoryError, setCategoryError] = useState('');
@@ -39,23 +39,19 @@ export default function HelpCenter() {
     const controller = new AbortController();
     setArticles(null);
     setSearchError('');
-    helpService.listArticles({ q, category }, controller.signal).then(setArticles).catch(error => {
+    helpService.listArticles({ q: query, category }, controller.signal).then(setArticles).catch(error => {
       if (!controller.signal.aborted) setSearchError(getErrorMessage(error));
     });
     return () => controller.abort();
-  }, [q, category, retry]);
+  }, [query, category, retry]);
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const query = String(new FormData(event.currentTarget).get('q') ?? '').trim();
-    const next = new URLSearchParams(params);
-    if (query) next.set('q', query);
-    else next.delete('q');
-    setParams(next);
+    setQuery(String(new FormData(event.currentTarget).get('q') ?? '').trim());
   }
 
   function categoryLink(slug?: string) {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(search);
     if (slug) next.set('category', slug);
     else next.delete('category');
     return { pathname: '/help', search: next.toString() };
@@ -71,7 +67,7 @@ export default function HelpCenter() {
           <form role="search" onSubmit={submitSearch} className="mt-5 max-w-2xl">
             <label htmlFor="help-search" className="mb-2 block font-medium">Search help articles</label>
             <div className="flex flex-wrap gap-2 sm:flex-nowrap">
-              <input key={q} id="help-search" name="q" type="search" maxLength={200} defaultValue={q}
+              <input id="help-search" name="q" type="search" maxLength={200} defaultValue={query}
                 className="min-h-11 min-w-0 flex-1 rounded-lg border border-white bg-white px-4 text-neutral-900" />
               <button className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white px-4 font-semibold hover:bg-white/10">
                 <Search size={18} aria-hidden="true" /> Search
@@ -104,7 +100,7 @@ export default function HelpCenter() {
           </ul>
         </section>
         <section aria-labelledby="help-results">
-          <h2 id="help-results" className="text-xl font-semibold">{q ? 'Search results' : categoryName ?? 'All articles'}</h2>
+          <h2 id="help-results" className="text-xl font-semibold">{query ? 'Search results' : categoryName ?? 'All articles'}</h2>
           {searchError && <p role="alert" className="mt-3 text-red-700">{searchError}</p>}
           {(categoryError || searchError) && <button className="mt-2 min-h-11 text-primary-dark underline" onClick={() => setRetry(value => value + 1)}>Retry loading</button>}
           {!articles && !searchError && <p role="status" className="mt-3">Loading articles…</p>}
@@ -113,7 +109,7 @@ export default function HelpCenter() {
             <ul className="mt-4 divide-y divide-neutral-200 rounded-lg border border-neutral-200 bg-white">
               {articles.map(article => (
                 <li key={article.id}>
-                  <Link to={{ pathname: `/help/articles/${article.slug}`, search: params.toString() }} state={state}
+                  <Link to={{ pathname: `/help/articles/${article.slug}`, search }} state={state}
                     className="flex min-h-12 items-center justify-between gap-3 px-4 py-2 font-medium text-primary-dark hover:underline">
                     {article.title}<ArrowRight size={18} aria-hidden="true" className="shrink-0" />
                   </Link>
@@ -122,7 +118,7 @@ export default function HelpCenter() {
             </ul>
           )}
           <div className="mt-6">
-            <SupportEntry category={category || undefined} courseId={params.get('courseId') ?? undefined} />
+            <SupportEntry category={category || undefined} courseId={new URLSearchParams(search).get('courseId') ?? undefined} />
           </div>
         </section>
       </div>

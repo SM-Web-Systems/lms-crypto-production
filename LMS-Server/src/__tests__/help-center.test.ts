@@ -1,17 +1,19 @@
 import { readFileSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import app from '../app.js';
 import { db } from '../config/database.js';
 import { validateDatabase } from '../config/databaseBootstrap.js';
 import { helpCenterSchema } from '../config/helpCenterSchema.js';
 import { generateToken } from '../config/jwt.js';
 import { seedHelpCenter } from '../scripts/seedHelpCenter.js';
+import logger from '../utils/logger.js';
 
 const api = '/api/v1/help';
 const articleSlug = 'cannot-sign-in';
 const articleUrl = `${api}/articles/${articleSlug}`;
+const searchUrl = `${api}/articles/search`;
 const adminArticles = `${api}/admin/articles`;
 const adminCategories = `${api}/admin/categories`;
 const categoryId = 'help-category-access-login';
@@ -98,6 +100,46 @@ describe('Public Help Centre', () => {
     await request(app).get(`${api}/articles`).query({ limit: 101 }).expect(400);
   });
 
+  it('uses the same ranking, filters and literal search for JSON body and legacy GET requests', async () => {
+    for (const input of [
+      {},
+      { q: "I can't sign in" },
+      { q: 'callback', category: 'access-login', limit: 1 },
+      { q: 'Reduce playback quality' },
+      { q: '%' },
+    ]) {
+      const legacy = await request(app).get(`${api}/articles`).query(input).expect(200);
+      await request(app).post(searchUrl).send(input).expect(200, legacy.body).expect('Cache-Control', 'no-store');
+    }
+    await request(app).get(`${api}/articles`).query({ limit: '01' }).expect(400);
+    await request(app).post(searchUrl).query({ q: 'ignored' }).send({ q: '%' })
+      .expect(200, { success: true, data: [] });
+  });
+
+  it('validates search bodies without including search terms in responses or logs', async () => {
+    for (const input of [{ q: [] }, { q: 'a'.repeat(201) }, { category: null }, { limit: '1' }, { limit: 101 }, []]) {
+      await request(app).post(searchUrl).send(input).expect(400);
+    }
+
+    const marker = 'private-search-marker@example.invalid';
+    const info = vi.spyOn(logger, 'info');
+    const unexpected = vi.spyOn(logger, 'error');
+    try {
+      await request(app).post(searchUrl).send({ q: marker }).expect(200);
+      const malformed = await request(app).post(searchUrl).set('Content-Type', 'application/json')
+        .send(`{"q":"${marker}"`).expect(400);
+      expect(malformed.body.error.message).toBe('Provide a valid JSON object');
+      expect(info).toHaveBeenCalledWith(expect.objectContaining({
+        method: 'POST', path: expect.stringMatching(/^(?:\/api\/v1\/help)?\/articles\/search$/),
+      }), expect.any(String));
+      expect(JSON.stringify(info.mock.calls)).not.toContain(marker);
+      expect(unexpected).not.toHaveBeenCalled();
+    } finally {
+      info.mockRestore();
+      unexpected.mockRestore();
+    }
+  });
+
   it('returns rendered, sanitized HTML and excludes unpublished, staff-only and deleted articles', async () => {
     db.prepare('UPDATE kb_articles SET body_md = ? WHERE id = ?')
       .run('**LMS steps**\n\n<img src="/logo.png" onclick="ignored()">\n\n<script type="text/plain">ignored</script>', articleId);
@@ -110,6 +152,7 @@ describe('Public Help Centre', () => {
     expect(detail.body.data).not.toHaveProperty('bodyMd');
     const list = await request(app).get(`${api}/articles`).query({ category: 'access-login' }).expect(200);
     expect(list.body.data).toHaveLength(3);
+    await request(app).post(searchUrl).send({ category: 'access-login' }).expect(200, list.body);
     const session = await helpSession();
     for (const slug of ['reset-password', 'ammawallet-sso', 'too-many-attempts']) {
       await request(app).get(`${api}/articles/${slug}`).expect(404);
