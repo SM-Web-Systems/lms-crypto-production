@@ -298,7 +298,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           </div>
           <div className="flex items-center gap-3 sm:gap-4">
             <Link to="/help" className="inline-flex min-h-11 items-center font-medium text-primary-dark hover:underline">Help</Link>
-            {canAccessPath(user, "/support/tickets") && <Link to="/support/tickets" className="inline-flex min-h-11 items-center font-medium text-primary-dark hover:underline">My tickets</Link>}
+            {canAccessPath(user, "/support/tickets") && <Link to="/support/tickets" className="hidden min-h-11 items-center font-medium text-primary-dark hover:underline sm:inline-flex">My tickets</Link>}
             <NotificationBell />
             <div className="relative" ref={userMenuRef}>
               <button
@@ -323,6 +323,11 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                   <Link to="/profile" className="flex items-center gap-2 px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50 focus:bg-neutral-50 focus:outline-none">
                     <User className="h-4 w-4" aria-hidden />Profile
                   </Link>
+                  {canAccessPath(user, '/support/tickets') && (
+                    <Link to="/support/tickets" className="flex min-h-11 items-center gap-2 px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50 focus:bg-neutral-50 focus:outline-none sm:hidden">
+                      <BookOpen className="h-4 w-4" aria-hidden />My tickets
+                    </Link>
+                  )}
                   <Link to="/settings/notifications" className="flex items-center gap-2 px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50 focus:bg-neutral-50 focus:outline-none">
                     <Bell className="h-4 w-4" aria-hidden />Notification settings
                   </Link>
