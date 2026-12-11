@@ -93,6 +93,32 @@ describe('AUTH-13 real-process database bootstrap', { timeout: 60000 }, () => {
     reopened.close();
   });
 
+  it('upgrades a populated Help Centre database to support tickets and restarts safely', () => {
+    const file = location();
+    const boundary = schema.indexOf('-- Helpdesk ticket lifecycle, messages, events and ratings.');
+    expect(boundary).toBeGreaterThan(0);
+    const previous = new Database(file);
+    checks.push(previous);
+    previous.exec(schema.slice(0, boundary));
+    seedHelpCenter(previous);
+    previous.prepare("UPDATE kb_articles SET title = 'Keep this article' WHERE slug = 'cannot-sign-in'").run();
+    previous.close();
+
+    const ticketTables = ['support_tickets', 'support_ticket_messages', 'support_ticket_events', 'support_ticket_ratings'];
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const result = run(file);
+      expect(result.status, result.stderr).toBe(0);
+      const upgraded = new Database(file, { readonly: true });
+      checks.push(upgraded);
+      for (const table of ticketTables) {
+        expect(upgraded.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)).toEqual({ name: table });
+      }
+      expect(upgraded.prepare("SELECT title FROM kb_articles WHERE slug = 'cannot-sign-in'").get()).toEqual({ title: 'Keep this article' });
+      expect(upgraded.pragma('foreign_key_check')).toEqual([]);
+      upgraded.close();
+    }
+  });
+
   it('explicit initialization refuses a zero-byte target', () => {
     const file = location(); writeFileSync(file, '');
     expect(run(file, true).status).not.toBe(0); expect(statSync(file).size).toBe(0);
