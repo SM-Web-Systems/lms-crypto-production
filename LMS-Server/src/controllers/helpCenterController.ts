@@ -133,12 +133,11 @@ export function listCategories(_req: Request, res: Response): void {
   reply(res, categoryRows().map(publicCategory));
 }
 
-export function listArticles(req: Request, res: Response): void {
-  const { q = '', category = '', limit } = req.query;
+function matchingPublicArticles({ q = '', category = '', limit }: Record<string, unknown>) {
   if (typeof q !== 'string' || q.length > 200 || typeof category !== 'string' || category.length > 120) {
     return invalid('Invalid search or category filter');
   }
-  if (limit !== undefined && (typeof limit !== 'string' || !/^(?:[1-9][0-9]?|100)$/.test(limit))) {
+  if (limit !== undefined && (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 100)) {
     return invalid('Limit must be between 1 and 100');
   }
   const term = q.trim();
@@ -152,8 +151,19 @@ export function listArticles(req: Request, res: Response): void {
     ORDER BY (a.title = @term COLLATE NOCASE) DESC,
       (a.title LIKE @pattern ESCAPE '\\') DESC, a.title COLLATE NOCASE, a.slug
     LIMIT @limit
-  `).all({ category, term, pattern, limit: limit ? Number(limit) : -1 }) as Article[];
-  reply(res, rows.map(articleSummary));
+  `).all({ category, term, pattern, limit: limit ?? -1 }) as Article[];
+  return rows.map(articleSummary);
+}
+
+export function listArticles(req: Request, res: Response): void {
+  const { q, category, limit } = req.query;
+  const numericLimit = typeof limit === 'string' && /^(?:[1-9][0-9]?|100)$/.test(limit) ? Number(limit) : limit;
+  reply(res, matchingPublicArticles({ q, category, limit: numericLimit }));
+}
+
+export function searchArticles(req: Request, res: Response): void {
+  if (!req.is('application/json')) return invalid('Provide a JSON object');
+  reply(res, matchingPublicArticles(body(req)));
 }
 
 export function getArticle(req: Request, res: Response): void {
