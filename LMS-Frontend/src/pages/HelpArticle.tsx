@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { getOrStartHelpSession, helpService, type HelpArticleDetail } from '../services/helpService';
 import { getErrorMessage } from '../utils/apiError';
 import SupportEntry from '../components/SupportEntry';
 import DOMPurify from '../utils/purify';
+import type { HelpNavigation } from '../components/HelpLayout';
 
 export default function HelpArticle() {
   const { slug = '' } = useParams();
@@ -12,7 +13,7 @@ export default function HelpArticle() {
 }
 
 function ArticleView({ slug }: { slug: string }) {
-  const [params] = useSearchParams();
+  const { search, userId } = useOutletContext<HelpNavigation>();
   const { state } = useLocation();
   const [article, setArticle] = useState<HelpArticleDetail | null>(null);
   const [error, setError] = useState('');
@@ -20,7 +21,7 @@ function ArticleView({ slug }: { slug: string }) {
   const [vote, setVote] = useState<boolean | null>(null);
   const [voting, setVoting] = useState(false);
   const [voteError, setVoteError] = useState('');
-  const back = { pathname: '/help', search: params.toString() };
+  const back = { pathname: '/help', search };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -35,7 +36,7 @@ function ArticleView({ slug }: { slug: string }) {
     setVoting(true);
     setVoteError('');
     try {
-      const sessionId = await getOrStartHelpSession();
+      const sessionId = await getOrStartHelpSession(new URLSearchParams(search).get('courseId'), userId);
       const result = await helpService.vote(slug, helpful, sessionId);
       setVote(result.helpful);
     } catch (cause) {
@@ -80,7 +81,7 @@ function ArticleView({ slug }: { slug: string }) {
             {vote !== null && <p role="status" className="mt-3">Thanks for your feedback.</p>}
             {vote === false && (
               <div className="mt-4">
-                <SupportEntry category={article.categorySlug} article={slug} courseId={params.get('courseId') ?? undefined} />
+                <SupportEntry category={article.categorySlug} article={slug} courseId={new URLSearchParams(search).get('courseId') ?? undefined} />
               </div>
             )}
           </section>

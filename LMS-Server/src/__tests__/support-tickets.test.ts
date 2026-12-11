@@ -14,6 +14,9 @@ import { enqueueSupportEvent, supportEmailCanBeDelivered } from '../services/sup
 import { processEmailRetryQueue } from '../services/emailRetryWorker.js';
 import { processPushOutbox, type PushMessage } from '../services/pushDeliveryService.js';
 import { processWebPushOutbox } from '../services/webPushService.js';
+import { runSupportSla, supportSlaLock } from '../services/supportSlaWorker.js';
+import { acquireLock, releaseLock } from '../services/rewards/rewardSchedulerLock.js';
+import { enqueueSupportDigest } from '../services/supportDigestService.js';
 
 const { sendMail } = vi.hoisted(() => ({ sendMail: vi.fn() }));
 vi.mock('nodemailer', () => {
@@ -91,6 +94,130 @@ beforeEach(() => {
   fixtures();
 });
 afterEach(() => vi.useRealTimers());
+
+describe('SLA scheduler', () => {
+  it('honors the lease and business-time spacing and queues each escalation once', async () => {
+    vi.setSystemTime(new Date('2026-12-11T06:00:00.000Z'));
+    db.prepare('UPDATE support_categories SET sla_first_response_min = 60 WHERE id = ?').run(courseCategory);
+    const created = await intake().expect(201);
+    const id = created.body.data.id as string;
+    const firstRun = new Date('2026-12-11T07:15:00.000Z');
+    expect(acquireLock(supportSlaLock, 'other-worker', 60000)).toBe(true);
+    expect(runSupportSla(firstRun)).toBe(false);
+    expect(row(id).escalation_level).toBe(1);
+    expect(releaseLock(supportSlaLock, 'other-worker')).toBe(true);
+    expect(runSupportSla(firstRun)).toBe(true);
+    runSupportSla(firstRun);
+    expect(row(id)).toMatchObject({ assignee_id: 'lecturer', escalation_level: 2 });
+    const first = events(id).filter(event => event.type === 'escalated');
+    expect(first).toHaveLength(1);
+    expect(db.prepare('SELECT user_id FROM support_event_deliveries WHERE event_id = ?').all(first[0].id))
+      .toEqual([{ user_id: 'lecturer' }]);
+    runSupportSla(new Date('2026-12-11T08:14:00.000Z'));
+    expect(row(id).escalation_level).toBe(2);
+    runSupportSla(new Date('2026-12-11T08:15:00.000Z'));
+    runSupportSla(new Date('2026-12-11T09:15:00.000Z'));
+    expect(row(id)).toMatchObject({ assignee_id: 'extended', escalation_level: 3 });
+    expect(events(id).filter(event => event.type === 'first_response_breached')).toHaveLength(1);
+    expect(events(id).filter(event => event.type === 'escalated')).toHaveLength(2);
+  });
+
+  it('alerts for a late resolution before the tick and keeps reopened cycles distinct', async () => {
+    vi.setSystemTime(new Date('2026-12-11T06:00:00.000Z'));
+    db.prepare('UPDATE support_categories SET sla_resolve_min = 30 WHERE id = ?').run(courseCategory);
+    const created = await intake().expect(201);
+    const id = created.body.data.id as string;
+    await request(app).post(`${api}/${id}/replies`).query({ view: 'staff' }).set(auth('ta'))
+      .send({ body: 'I can help.' }).expect(201);
+    vi.setSystemTime(new Date('2026-12-11T06:40:00.000Z'));
+    await request(app).patch(`${api}/${id}/status`).set(auth('ta')).send({ status: 'resolved' }).expect(204);
+    await request(app).post(`${api}/${id}/replies`).set(auth('learner')).send({ body: 'It still happens.' }).expect(201);
+    runSupportSla(new Date('2026-12-11T07:30:00.000Z'));
+    runSupportSla(new Date('2026-12-11T08:30:00.000Z'));
+    const breaches = events(id).filter(event => event.type === 'resolution_breached');
+    expect(breaches.map(event => event.resolution_cycle)).toEqual([1, 2]);
+    expect(events(id).filter(event => event.type === 'first_response_breached')).toHaveLength(0);
+    for (const breach of breaches) {
+      expect(db.prepare('SELECT user_id FROM support_event_deliveries WHERE event_id = ?').all(breach.id))
+        .toEqual([{ user_id: 'ta' }]);
+    }
+  });
+});
+
+describe('support reporting', () => {
+  const report = '/api/v1/analytics/support';
+  const period = { from: '2026-12-07', to: '2026-12-13' };
+  const help = '/api/v1/help';
+
+  it('scopes counts and CSV to assignments and recorded tenant and calculates known lifecycle metrics', async () => {
+    vi.setSystemTime(new Date('2026-12-11T06:00:00.000Z'));
+    const id = (await intake().expect(201)).body.data.id as string;
+    await intake('other', { courseId: 'beta', channel: 'mobile' }).expect(201);
+    vi.setSystemTime(new Date('2026-12-11T06:15:00.000Z'));
+    await request(app).post(`${api}/${id}/replies`).query({ view: 'staff' }).set(auth('ta')).send({ body: 'Reply' }).expect(201);
+    vi.setSystemTime(new Date('2026-12-11T07:00:00.000Z'));
+    await request(app).patch(`${api}/${id}/status`).set(auth('ta')).send({ status: 'resolved' }).expect(204);
+    await request(app).put(`${api}/${id}/rating`).set(auth('learner')).send({ score: 4 }).expect(204);
+
+    const scope = (path: string, who: string, query: Record<string, string> = period) =>
+      request(app).get(report + path).query(query).set(auth(who));
+    await scope('', 'plain').expect(403);
+    await scope('/mine', 'learner').expect(403);
+    const own = await scope('/mine', 'ta').expect(200);
+    expect(own.body.data.options.courses).toEqual([{ id: 'alpha', label: 'Alpha' }]);
+    expect(own.body.data).toMatchObject({
+      total: 1, firstResponse: { median: 15, p90: 15 }, timeToClose: { median: 60, p90: 60 },
+      slaCompliance: 100, csat: 100, reopenRate: 0,
+    });
+    expect((await scope('/mine', 'ta', { ...period, course: 'beta' }).expect(200)).body.data.total).toBe(0);
+    const csv = await scope('/mine/export', 'ta').expect(200).expect('Content-Type', /text\/csv/);
+    expect(csv.text).toContain('"Course","Alpha",1,60,');
+    expect(csv.text).not.toContain('Beta');
+    expect((await scope('', 'super', { ...period, tenant: 'b' }).expect(200)).body.data.total).toBe(1);
+    expect((await scope('', 'extended', { ...period, tenant: 'b' }).expect(200)).body.data.total).toBe(0);
+    db.prepare("UPDATE courses SET tenant_id = 'b' WHERE id = 'alpha'").run();
+    expect((await scope('/mine', 'ta').expect(200)).body.data.total).toBe(0);
+    expect((await scope('', 'super', { ...period, tenant: 'a' }).expect(200)).body.data.total).toBe(1);
+    await scope('', 'super', { ...period, from: '2026-02-30' }).expect(400);
+  });
+
+  it('tracks scoped deflection, discards sensitive search terms, and queues one restricted weekly digest', async () => {
+    vi.setSystemTime(new Date('2026-12-11T09:00:00.000Z'));
+    async function visit() {
+      const session = (await request(app).post(help + '/sessions').expect(201)).body.data.id as string;
+      await request(app).post(help + '/sessions/' + session + '/context')
+        .set(auth('learner')).send({ courseId: 'alpha' }).expect(204);
+      return session;
+    }
+    const deflected = await visit();
+    const converted = await visit();
+    const find = (q: string) => request(app).post(help + '/articles/search')
+      .send({ helpSessionId: deflected, category: 'course-content', q }).expect(200);
+    await find('course course missing quiz'); // A safe phrase with no matching article.
+    await find('private-marker@example.invalid');
+    for (const session of [deflected, converted]) {
+      await request(app).post(help + '/articles/cannot-sign-in/vote')
+        .send({ helpSessionId: session, helpful: true }).expect(200);
+    }
+    await intake('learner', { helpSessionId: converted }).expect(201);
+    await request(app).post(help + '/sessions/' + deflected + '/context')
+      .set(auth('other')).send({ courseId: 'beta' }).expect(403);
+    const { body } = await request(app).get(report + '/mine').query(period).set(auth('ta')).expect(200);
+    expect(body.data.deflection).toEqual({ total: 2, deflected: 1, rate: 50 });
+    const filtered = await request(app).get(report + '/mine').query({ ...period, handler: 'ta' }).set(auth('ta')).expect(200);
+    expect(filtered.body.data).toMatchObject({ deflection: null, articles: null });
+    const stored = db.prepare('SELECT term, tenant_id, total FROM support_help_search_misses').all();
+    expect(stored).toEqual([{ term: 'course course missing quiz', tenant_id: 'a', total: 1 }]);
+    const monday = new Date('2026-12-14T06:00:00.000Z');
+    enqueueSupportDigest(monday);
+    enqueueSupportDigest(monday);
+    const digests = db.prepare("SELECT recipient, html_body FROM email_outbox WHERE email_type = 'support_weekly_digest'")
+      .all() as Array<{ recipient: string; html_body: string }>;
+    expect(digests.map(d => d.recipient)).toEqual(['super@test.invalid']);
+    expect(digests[0].html_body).toContain('course course missing quiz');
+    expect(digests[0].html_body).not.toContain('private-marker');
+  });
+});
 
 describe('ticket database upgrade', () => {
   it('passes bootstrap validation before and after an idempotent pre-ticket upgrade', () => {

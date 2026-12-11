@@ -13,6 +13,7 @@ import { roleRequestTables } from './roleRequestSchema.js';
 import { ammaWalletLinkTables } from './ammaWalletLinkSchema.js';
 import { supportTicketTables } from './supportTicketSchema.js';
 import { supportDeliveryTables } from './supportDeliverySchema.js';
+import { supportTelemetryTables } from './supportTelemetrySchema.js';
 import { courseContentTables } from './courseContentSchema.js';
 import { pendingCourseCodeTables } from './pendingCourseCodeSchema.js';
 import { helpCenterTables } from './helpCenterSchema.js';
@@ -29,7 +30,7 @@ import { detectSchemaVersion } from '../scripts/migrateRewardTxnCheck.js';
 let initializeNew = false;
 export function requestNewDatabaseInitialization(): void { initializeNew = true; }
 
-additiveSchemaTables.push(...supportTicketTables, ...supportDeliveryTables);
+additiveSchemaTables.push(...supportTicketTables, ...supportDeliveryTables, ...supportTelemetryTables);
 
 const canonicalSql = fs.readFileSync(fileURLToPath(new URL('../../database/schema.sql', import.meta.url)), 'utf8');
 const required = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../database/required-schema.json', import.meta.url)), 'utf8')) as { tables: Record<string, string[]>; indexes: string[]; keys: Record<string, { primary: string[]; unique: string[][]; foreign: string[][] }> };

@@ -118,6 +118,8 @@ export default function DashboardScreen() {
         </View>
       </Pressable>
 
+      <Button label="Help Centre" variant="outline" onPress={() => router.push('/help')} />
+
       {error && !duplicateOfSessionNotice ? <ErrorBanner message={error} onRetry={loadData} /> : null}
 
       <ClassInvitationsCard />

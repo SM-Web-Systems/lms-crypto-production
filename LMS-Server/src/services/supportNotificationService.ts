@@ -9,6 +9,7 @@ import { insertOutboxEntry } from './emailService.js';
 import { renderTemplate } from './emailTemplateService.js';
 
 export const supportNotificationType = 'support_ticket';
+export const supportDigestType = 'support_weekly_digest';
 
 type Event = SupportScope & {
   id: string;
@@ -20,7 +21,7 @@ type Event = SupportScope & {
   escalation_level: number;
 };
 
-type Ticket = SupportScope & { requester_id: string | null; assignee_id: string | null };
+type Ticket = SupportScope & { requester_id: string | null; assignee_id: string | null; priority: string };
 
 function readContext(eventId: string) {
   const event = queryOne<Event>('SELECT * FROM support_ticket_events WHERE id = ?', [eventId]);
@@ -78,6 +79,10 @@ export function enqueueSupportEvent(eventId: string): void {
       ...supportQueueRecipients(event, event.escalation_level, ticket.requester_id),
       ticket.assignee_id,
     ];
+    if (event.type === 'created' && ticket.priority === 'urgent') {
+      const levels = event.queue === 'course' ? [3] : [1, 2, 3];
+      for (const level of levels) recipients.push(...supportQueueRecipients(event, level, ticket.requester_id));
+    }
     const link = (message.audience === 'staff' ? '/support/queue/' : '/support/tickets/')
       + encodeURIComponent(event.ticket_id) + (resolved ? '?rate=1' : '');
     const reserve = db.prepare(`INSERT INTO support_event_deliveries (event_id, user_id)
@@ -117,6 +122,15 @@ export function supportNotificationCanBeDelivered(notificationId: string, notifi
 }
 
 export function supportEmailCanBeDelivered(emailOutboxId: number, emailType: string, recipient: string): boolean {
+  if (emailType === supportDigestType) {
+    const user = queryOne<{ id: string; idempotency_key: string | null }>(
+      'SELECT u.id, e.idempotency_key FROM email_outbox e JOIN users u ON u.email = e.recipient WHERE e.id = ? AND u.email = ?',
+      [emailOutboxId, recipient],
+    );
+    if (!user || !user.idempotency_key?.endsWith(':' + user.id) || !eligibleSupportUser(user.id)) return false;
+    const actor = supportActor(user.id);
+    return actor.adminTier === 'super-admin' && actor.permissions.has('support.manage') && actor.permissions.has('tenant.manage');
+  }
   if (emailType !== supportNotificationType) return true;
   return deliveryStillAllowed(queryOne<Delivery>(
     `SELECT d.event_id, d.user_id FROM support_event_deliveries d JOIN users u ON u.id = d.user_id

@@ -2,11 +2,16 @@ import { Router } from 'express';
 import { getDashboard, getCourseAnalytics, getQuizAnalytics, getSponsorStudents, exportCoursesCsv, getPaymentAnalytics, getCohortInsights, getSponsorROI } from '../controllers/analyticsController.js';
 import { authenticate } from '../middleware/auth.js';
 import { requirePermission, requirePlatformBillingAdmin } from '../middleware/rbac.js';
+import { getSupportAnalytics } from '../controllers/supportAnalyticsController.js';
 
 const router = Router();
 
 // All analytics routes require admin authentication
 router.use(authenticate);
+router.get('/support', requirePermission('support.manage'), getSupportAnalytics(false));
+router.get('/support/export', requirePermission('support.manage'), getSupportAnalytics(false, true));
+router.get('/support/mine', requirePermission('support.course_queue'), getSupportAnalytics(true));
+router.get('/support/mine/export', requirePermission('support.course_queue'), getSupportAnalytics(true, true));
 router.use(requirePermission('system.view_audit_log'));
 
 // GET /analytics/dashboard - Get dashboard statistics

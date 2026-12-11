@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { db } from '../config/database.js';
 import { AppError } from '../middleware/errorHandler.js';
-import { ErrorCodes } from '../types/index.js';
+import { ErrorCodes, type AuthRequest } from '../types/index.js';
+import { supportActor } from '../services/supportAccessService.js';
+import { bindSupportHelpSession, recordSupportHelpSearch } from '../services/supportHelpTelemetry.js';
 import { renderMarkdownToSafeHtml } from '../utils/markdownProcessor.js';
 
 type Category = {
@@ -133,12 +135,11 @@ export function listCategories(_req: Request, res: Response): void {
   reply(res, categoryRows().map(publicCategory));
 }
 
-export function listArticles(req: Request, res: Response): void {
-  const { q = '', category = '', limit } = req.query;
+function matchingPublicArticles({ q = '', category = '', limit }: Record<string, unknown>) {
   if (typeof q !== 'string' || q.length > 200 || typeof category !== 'string' || category.length > 120) {
     return invalid('Invalid search or category filter');
   }
-  if (limit !== undefined && (typeof limit !== 'string' || !/^(?:[1-9][0-9]?|100)$/.test(limit))) {
+  if (limit !== undefined && (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 100)) {
     return invalid('Limit must be between 1 and 100');
   }
   const term = q.trim();
@@ -152,8 +153,33 @@ export function listArticles(req: Request, res: Response): void {
     ORDER BY (a.title = @term COLLATE NOCASE) DESC,
       (a.title LIKE @pattern ESCAPE '\\') DESC, a.title COLLATE NOCASE, a.slug
     LIMIT @limit
-  `).all({ category, term, pattern, limit: limit ? Number(limit) : -1 }) as Article[];
-  reply(res, rows.map(articleSummary));
+  `).all({ category, term, pattern, limit: limit ?? -1 }) as Article[];
+  return rows.map(articleSummary);
+}
+
+export function listArticles(req: Request, res: Response): void {
+  const { q, category, limit } = req.query;
+  const numericLimit = typeof limit === 'string' && /^(?:[1-9][0-9]?|100)$/.test(limit) ? Number(limit) : limit;
+  reply(res, matchingPublicArticles({ q, category, limit: numericLimit }));
+}
+
+export function searchArticles(req: Request, res: Response): void {
+  if (!req.is('application/json')) return invalid('Provide a JSON object');
+  const input = body(req);
+  const results = matchingPublicArticles(input);
+  const sessionId = typeof input.helpSessionId === 'string' && input.helpSessionId.length <= 36 ? input.helpSessionId : undefined;
+  recordSupportHelpSearch(sessionId, typeof input.category === 'string' ? input.category : '',
+    typeof input.q === 'string' ? input.q : '', results.length === 0);
+  reply(res, results);
+}
+
+export function bindSession(req: AuthRequest, res: Response): void {
+  const input = body(req);
+  const courseId = input.courseId == null ? null : requiredText(input.courseId, 'Course ID', 120);
+  if (!req.user || !bindSupportHelpSession(String(req.params.id), supportActor(req.user.userId), courseId)) {
+    throw new AppError('Help session scope is unavailable', 403, ErrorCodes.FORBIDDEN);
+  }
+  res.sendStatus(204);
 }
 
 export function getArticle(req: Request, res: Response): void {
@@ -187,6 +213,8 @@ export function vote(req: Request, res: Response): void {
         .get(article.id, sessionId) as { helpful: number };
       return Boolean(previous.helpful);
     }
+    db.prepare(`INSERT INTO support_help_vote_times (article_id, session_id, voted_at) VALUES (?, ?, ?)`)
+      .run(article.id, sessionId, new Date().toISOString());
     db.prepare('UPDATE kb_articles SET helpful_yes = helpful_yes + ?, helpful_no = helpful_no + ? WHERE id = ?')
       .run(Number(helpful), Number(!helpful), article.id);
     if (helpful) {

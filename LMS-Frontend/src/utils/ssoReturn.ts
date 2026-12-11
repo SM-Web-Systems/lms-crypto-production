@@ -40,6 +40,8 @@ export function takeSsoReturn(now = Date.now()): string | null {
 // First path segments of signed-in app routes (App.tsx). Public and auth pages are never a return target.
 const APP_ROOTS = new Set(['student', 'admin', 'lecturer', 'ta', 'sponsor', 'employer', 'parent', 'teacher', 'settings', 'profile', 'messages', 'forum']);
 
+const SUPPORT_RETURN_PATH = /^\/support\/(?:new|(?:tickets|queue)(?:\/[A-Za-z0-9_-]+)?)\/?$/;
+
 /** Accepts only a path that already is its own normalised same-origin form, so nothing can steer it off-site. */
 function isSafePath(path: string) {
   if (!path.startsWith('/') || /[\\\s]/.test(path)) return false;
@@ -48,5 +50,5 @@ function isSafePath(path: string) {
   return url.origin === 'https://lms.invalid'
     && url.pathname + url.search + url.hash === path
     && /^\/[A-Za-z0-9/_-]*$/.test(url.pathname)
-    && APP_ROOTS.has(url.pathname.split('/')[1]);
+    && (APP_ROOTS.has(url.pathname.split('/')[1]) || SUPPORT_RETURN_PATH.test(url.pathname));
 }
