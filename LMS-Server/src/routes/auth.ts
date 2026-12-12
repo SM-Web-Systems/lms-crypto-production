@@ -6,6 +6,7 @@ import {
 } from '../controllers/authController.js';
 import { authenticate } from '../middleware/auth.js';
 import { requirePermission } from '../middleware/rbac.js';
+import courseYouTubeRoutes from './courseYouTubeRoutes.js';
 import {
   gitHubCallback, gitHubConnection, gitHubRepositories, gitHubSignInStatus, removeGitHubConnection,
   startGitHubLink, startGitHubSignIn,
@@ -13,6 +14,7 @@ import {
 } from '../controllers/githubCourseAuthController.js';
 
 const router = Router();
+router.use('/youtube', courseYouTubeRoutes);
 
 const gitHubFlowLimiter = rateLimit({
   windowMs: 60_000, limit: process.env.NODE_ENV === 'production' ? 30 : 120,

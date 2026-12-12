@@ -238,7 +238,8 @@ export function getAuthorizedCourseVideoTarget(courseId: string, requestId: stri
   [target.sourceFingerprint])) {
     conflict('This file is approved as paid core content and must stay in the LMS', 'COURSE_VIDEO_PAID_CORE');
   }
-  return { ...target, requestId, priceRevision: request.priceRevision, approvedBy: request.reviewedBy };
+  return { ...target, requestId, priceRevision: request.priceRevision, approvedBy: request.reviewedBy,
+    requestedBy: request.requestedBy };
 }
 
 // Reserve exposure before a remote public write. The same SQLite write lock protects pricing.

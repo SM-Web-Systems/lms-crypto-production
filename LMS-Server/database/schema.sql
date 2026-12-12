@@ -1670,6 +1670,38 @@ CREATE TABLE IF NOT EXISTS course_video_release_targets (
 
 CREATE INDEX IF NOT EXISTS idx_course_video_release_fingerprint ON course_video_release_targets(source_fingerprint, public_exposure);
 
+CREATE TABLE IF NOT EXISTS course_youtube_connections (
+  slot TEXT PRIMARY KEY NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('platform', 'creator')),
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tenant_id TEXT,
+  channel_id TEXT NOT NULL UNIQUE,
+  channel_title TEXT NOT NULL,
+  generation TEXT NOT NULL UNIQUE,
+  sealed_tokens TEXT NOT NULL,
+  access_expires_at INTEGER NOT NULL,
+  refresh_claim TEXT,
+  refresh_claim_expires_at INTEGER,
+  revoking INTEGER NOT NULL DEFAULT 0 CHECK (revoking IN (0, 1)),
+  CHECK ((kind = 'platform' AND slot = 'platform' AND tenant_id IS NULL)
+    OR (kind = 'creator' AND slot = 'creator:' || owner_id))
+);
+
+CREATE TABLE IF NOT EXISTS course_youtube_oauth_attempts (
+  state_hash TEXT PRIMARY KEY NOT NULL,
+  browser_hash TEXT NOT NULL,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  session_hash TEXT NOT NULL,
+  slot TEXT NOT NULL,
+  tenant_id TEXT,
+  verifier TEXT NOT NULL,
+  expected_generation TEXT,
+  expires_at INTEGER NOT NULL,
+  claimed INTEGER NOT NULL DEFAULT 0 CHECK (claimed IN (0, 1))
+);
+
+CREATE INDEX IF NOT EXISTS idx_course_youtube_oauth_expiry ON course_youtube_oauth_attempts(expires_at);
+
 CREATE TABLE IF NOT EXISTS course_content_sources (
   course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
   owner TEXT NOT NULL CHECK (owner = lower(owner) AND length(owner) BETWEEN 1 AND 100),
