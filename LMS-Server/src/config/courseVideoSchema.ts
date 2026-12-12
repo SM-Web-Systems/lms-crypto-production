@@ -1,5 +1,8 @@
 // Asset rows represent verified immutable originals in the private media store.
-export const courseVideoTables = ['course_video_assets', 'course_import_videos', 'course_video_uploads'];
+export const courseVideoTables = [
+  'course_video_assets', 'course_import_videos', 'course_video_uploads',
+  'course_video_pricing', 'course_video_release_requests', 'course_video_release_targets',
+];
 
 export const courseVideoSchema = `
 CREATE TABLE IF NOT EXISTS course_video_assets (
@@ -41,4 +44,48 @@ CREATE TABLE IF NOT EXISTS course_import_videos (
   PRIMARY KEY (course_id, item_id),
   UNIQUE (course_id, lesson_key)
 );
+
+CREATE TABLE IF NOT EXISTS course_video_pricing (
+  course_id TEXT PRIMARY KEY NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  price_minor INTEGER NOT NULL CHECK (price_minor >= 0),
+  currency TEXT NOT NULL CHECK (length(currency) = 3),
+  revision TEXT NOT NULL UNIQUE,
+  updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS course_video_release_requests (
+  id TEXT PRIMARY KEY NOT NULL,
+  course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  price_revision TEXT NOT NULL,
+  price_minor INTEGER NOT NULL CHECK (price_minor >= 0),
+  currency TEXT NOT NULL CHECK (length(currency) = 3),
+  intent_digest TEXT NOT NULL,
+  rights_confirmed INTEGER NOT NULL CHECK (rights_confirmed IN (0, 1)),
+  state TEXT NOT NULL CHECK (state IN ('pending', 'approved', 'rejected', 'revoked')),
+  requested_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_course_video_release_course ON course_video_release_requests(course_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS course_video_release_targets (
+  request_id TEXT NOT NULL REFERENCES course_video_release_requests(id) ON DELETE CASCADE,
+  item_id TEXT NOT NULL,
+  source_sha TEXT NOT NULL,
+  source_fingerprint TEXT NOT NULL,
+  classification TEXT NOT NULL CHECK (classification IN ('core', 'preview')),
+  destination TEXT NOT NULL CHECK (destination IN ('lms', 'platform_youtube', 'creator_youtube')),
+  channel_id TEXT,
+  visibility TEXT CHECK (visibility IN ('private', 'public')),
+  public_exposure INTEGER NOT NULL DEFAULT 0 CHECK (public_exposure IN (0, 1)),
+  CHECK (public_exposure = 0 OR visibility IS 'public'),
+  CHECK ((destination = 'lms' AND channel_id IS NULL AND visibility IS NULL)
+    OR (destination <> 'lms' AND channel_id IS NOT NULL AND visibility IS NOT NULL)),
+  PRIMARY KEY (request_id, item_id, destination)
+);
+
+CREATE INDEX IF NOT EXISTS idx_course_video_release_fingerprint ON course_video_release_targets(source_fingerprint, public_exposure);
 `;

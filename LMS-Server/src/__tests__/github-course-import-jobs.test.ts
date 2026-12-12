@@ -52,15 +52,14 @@ it('accepts a pre-video database and applies the same schema as a fresh installa
   const previous = new Database(':memory:');
   try {
     loadCanonicalSchema(previous);
-    const videoTables = previous.prepare(`SELECT name FROM sqlite_master
-      WHERE name IN ('course_import_videos', 'course_video_assets', 'course_video_uploads') ORDER BY name`);
-    previous.exec('DROP TABLE course_import_videos; DROP TABLE course_video_assets; DROP TABLE course_video_uploads;');
+    const tables = ['course_video_release_targets', 'course_video_release_requests', 'course_video_pricing',
+      'course_import_videos', 'course_video_assets', 'course_video_uploads'];
+    const videoTables = previous.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${tables.map(() => '?').join(',')}) ORDER BY name`);
+    previous.exec(tables.map(table => `DROP TABLE ${table};`).join('\n'));
     expect(() => validateDatabase(previous)).not.toThrow();
     previous.exec(courseVideoSchema);
     previous.exec(courseVideoSchema);
-    expect(videoTables.all()).toEqual([
-      { name: 'course_import_videos' }, { name: 'course_video_assets' }, { name: 'course_video_uploads' },
-    ]);
+    expect(videoTables.all(...tables)).toEqual(tables.sort().map(name => ({ name })));
     // Preflight compares the installed additive table definitions with the canonical schema.
     expect(() => validateDatabase(previous)).not.toThrow();
   } finally {
