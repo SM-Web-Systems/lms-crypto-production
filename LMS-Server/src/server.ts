@@ -18,6 +18,7 @@ import { startBackingDepositWatcher } from './services/rewards/backingDepositWat
 import { startAmmaActivationWorker } from './services/ammaActivationService.js';
 import { startSupportSlaWorker, stopSupportSlaWorker } from './services/supportSlaWorker.js';
 import { startGitHubCourseImportWorker, stopGitHubCourseImportWorker } from './services/githubCourseImportJobs.js';
+import { startYouTubeDeliveryWorker, stopYouTubeDeliveryWorker } from './services/courseYouTubeDelivery.js';
 
 const PORT = process.env.PORT || 3001;
 
@@ -85,6 +86,7 @@ function startServer() {
         startAmmaActivationWorker();
         startSupportSlaWorker();
         startGitHubCourseImportWorker();
+        startYouTubeDeliveryWorker();
         // Keeps the certificate NFT contract from archiving (off unless NFT_TTL_KEEPER_ENABLED=true)
         startNftTtlKeeper();
       });
@@ -115,6 +117,7 @@ process.on('SIGINT', async () => {
   stopDeletionScheduler();
   stopSupportSlaWorker();
   await stopGitHubCourseImportWorker();
+  await stopYouTubeDeliveryWorker();
   await stopPushWorker();
   await stopWebPushWorker();
   close();
@@ -129,6 +132,7 @@ process.on('SIGTERM', async () => {
   stopDeletionScheduler();
   stopSupportSlaWorker();
   await stopGitHubCourseImportWorker();
+  await stopYouTubeDeliveryWorker();
   await stopPushWorker();
   await stopWebPushWorker();
   close();

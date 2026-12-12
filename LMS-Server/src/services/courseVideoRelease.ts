@@ -132,8 +132,9 @@ function validateTargets(courseId: string, priceMinor: number, targets: readonly
       if (target.destination !== 'lms' || !source.originalSha) {
         conflict('A paid core video requires a private original and LMS playback', 'COURSE_VIDEO_PAID_CORE');
       }
-      if (queryOne(`SELECT 1 FROM course_video_release_targets WHERE source_fingerprint = ? AND public_exposure = 1 LIMIT 1`,
-        [fingerprint])) {
+      if (queryOne(`SELECT 1 FROM course_video_release_targets WHERE source_fingerprint = ? AND public_exposure = 1
+        UNION ALL SELECT 1 FROM course_youtube_deliveries WHERE source_fingerprint = ? AND public_possible = 1 LIMIT 1`,
+      [fingerprint, fingerprint])) {
         conflict('This file has a public release. Confirm withdrawal before using it as paid core content', 'COURSE_VIDEO_PUBLIC_EXPOSURE');
       }
     }

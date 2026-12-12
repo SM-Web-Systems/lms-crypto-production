@@ -1702,6 +1702,44 @@ CREATE TABLE IF NOT EXISTS course_youtube_oauth_attempts (
 
 CREATE INDEX IF NOT EXISTS idx_course_youtube_oauth_expiry ON course_youtube_oauth_attempts(expires_at);
 
+CREATE TABLE IF NOT EXISTS course_youtube_deliveries (
+  id TEXT PRIMARY KEY NOT NULL,
+  course_id TEXT NOT NULL,
+  request_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  destination TEXT NOT NULL CHECK (destination IN ('platform_youtube', 'creator_youtube')),
+  channel_id TEXT NOT NULL,
+  generation TEXT NOT NULL,
+  source_fingerprint TEXT NOT NULL,
+  classification TEXT NOT NULL CHECK (classification IN ('core', 'preview')),
+  visibility TEXT NOT NULL CHECK (visibility IN ('private', 'public')),
+  metadata TEXT NOT NULL,
+  explicit_video_id TEXT,
+  video_id TEXT,
+  state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'succeeded', 'failed', 'reconcile')),
+  ready_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  failures INTEGER NOT NULL DEFAULT 0,
+  lease TEXT,
+  lease_expires_at INTEGER,
+  message TEXT,
+  public_possible INTEGER NOT NULL DEFAULT 0 CHECK (public_possible IN (0, 1)),
+  UNIQUE (request_id, item_id, destination)
+);
+
+CREATE INDEX IF NOT EXISTS idx_course_youtube_delivery_ready ON course_youtube_deliveries(state, ready_at);
+CREATE INDEX IF NOT EXISTS idx_course_youtube_delivery_source ON course_youtube_deliveries(source_fingerprint, public_possible);
+
+CREATE TABLE IF NOT EXISTS course_youtube_artifacts (
+  channel_id TEXT NOT NULL,
+  source_fingerprint TEXT NOT NULL,
+  owner_job_id TEXT NOT NULL,
+  video_id TEXT,
+  sealed_session TEXT,
+  final_chunk_started INTEGER NOT NULL DEFAULT 0 CHECK (final_chunk_started IN (0, 1)),
+  PRIMARY KEY (channel_id, source_fingerprint)
+);
+
 CREATE TABLE IF NOT EXISTS course_content_sources (
   course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
   owner TEXT NOT NULL CHECK (owner = lower(owner) AND length(owner) BETWEEN 1 AND 100),

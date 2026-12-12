@@ -98,6 +98,29 @@ export class CourseVideoStore {
     }
   }
 
+  async readUploadChunk(key: string, version: string, offset: number, length: number, total: number): Promise<Uint8Array<ArrayBuffer>> {
+    const end = offset + length - 1;
+    const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    const response = await this.client.send(new GetObjectCommand({ ...this.target, Key: key, VersionId: version,
+      Range: `bytes=${offset}-${end}` }), { abortSignal: signal });
+    const stream = response.Body as Readable | undefined;
+    try {
+      if (!stream || response.VersionId !== version || response.ContentLength !== length
+        || response.ContentRange !== `bytes ${offset}-${end}/${total}`) {
+        throw new AppError('The pinned original range could not be read', 503, 'COURSE_VIDEO_STORAGE');
+      }
+      const result = new Uint8Array(length);
+      let position = 0;
+      for await (const chunk of addAbortSignal(signal, stream)) {
+        if (position + chunk.length > length) throw new AppError('The original range changed', 503, 'COURSE_VIDEO_STORAGE');
+        result.set(chunk, position);
+        position += chunk.length;
+      }
+      if (position !== length) throw new AppError('The original range was incomplete', 503, 'COURSE_VIDEO_STORAGE');
+      return result;
+    } finally { stream?.destroy(); }
+  }
+
   async complete(key: string, uploadId: string, parts: Part[]): Promise<void> {
     await this.client.send(new CompleteMultipartUploadCommand({
       ...this.target, Key: key, UploadId: uploadId, IfNoneMatch: '*',
