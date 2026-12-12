@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "title": "Introduction to Course Authoring",
+  "courseCode": "COURSE-AUTHORING-101",
+  "description": "Create a small course and prepare it for review.",
+  "modules": [
+    {
+      "key": "getting-started",
+      "title": "Getting started",
+      "lessons": [
+        {
+          "key": "welcome",
+          "title": "Welcome",
+          "file": "lessons/welcome.md"
+        },
+        {
+          "key": "first-lesson",
+          "title": "Write your first lesson",
+          "file": "lessons/first-lesson.md"
+        }
+      ]
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import { db, query, queryOne, execute } from '../config/database.js';
 import { auditLog } from './auditService.js';
 import { createHash } from 'crypto';
 import { isWriterHoldActive } from './writerHold.js';
+import { disconnectGitHub } from './githubCourseConnections.js';
 
 const GRACE_PERIOD_DAYS = 30;
 
@@ -88,6 +89,8 @@ export function softDeleteForumContentForUser(userId: string): { topicsDeleted: 
 export function anonymizeUser(userId: string): void {
   const hex = randomBytes(16).toString('hex');
   const anonEmail = `deleted_${hex}@deleted.local`;
+
+  disconnectGitHub(userId);
 
   // Anonymize users table
   execute(
