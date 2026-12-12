@@ -18,7 +18,8 @@ function billingScope(actorId: string, courseId: string) {
 
 export function grantCourseVideoEntitlement(actorId: string, courseId: string, userId: string, input: unknown) {
   const { paymentReference, priceRevision, expiresAt } = (input ?? {}) as Record<string, unknown>;
-  if (typeof paymentReference !== 'string' || !/^[A-Za-z0-9._/-]{1,120}$/.test(paymentReference) || typeof priceRevision !== 'string'
+  if (typeof paymentReference !== 'string' || !/^[A-Za-z0-9._/-]{1,120}$/.test(paymentReference)
+    || /^lms-video-/i.test(paymentReference) || typeof priceRevision !== 'string'
     || (expiresAt !== null && (typeof expiresAt !== 'number' || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()))) {
     throw new AppError('Enter the confirmed receipt reference, price revision and expiry', 400, 'COURSE_VIDEO_ENTITLEMENT_INPUT');
   }
@@ -43,7 +44,8 @@ export function grantCourseVideoEntitlement(actorId: string, courseId: string, u
       throw new AppError('This receipt has already been used. Confirm a new payment for changed access', 409, 'COURSE_VIDEO_ENTITLEMENT');
     }
     const now = Date.now();
-    execute('UPDATE course_video_entitlements SET revoked_at = ? WHERE course_id = ? AND user_id = ? AND revoked_at IS NULL',
+    execute(`UPDATE course_video_entitlements SET revoked_at = ? WHERE course_id = ? AND user_id = ? AND revoked_at IS NULL
+      AND payment_reference NOT LIKE 'lms-video-%'`,
       [now, courseId, userId]);
     execute(`INSERT INTO course_video_entitlements
       (course_id, user_id, tenant_id, granted_by, price_revision, price_minor, currency, payment_reference, granted_at, expires_at)

@@ -54,7 +54,8 @@ it('accepts a pre-video database and applies the same schema as a fresh installa
     loadCanonicalSchema(previous);
     const tables = ['course_video_release_targets', 'course_video_release_requests', 'course_video_pricing',
       'course_import_videos', 'course_video_assets', 'course_video_uploads', 'course_youtube_connections', 'course_youtube_oauth_attempts',
-      'course_youtube_deliveries', 'course_youtube_artifacts', 'course_private_video_streams', 'course_video_entitlements'];
+      'course_youtube_deliveries', 'course_youtube_artifacts', 'course_private_video_streams', 'course_video_entitlements',
+      'course_video_checkout_refunds', 'course_video_checkout_orders'];
     const videoTables = previous.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${tables.map(() => '?').join(',')}) ORDER BY name`);
     previous.exec(tables.map(table => `DROP TABLE ${table};`).join('\n'));
     expect(() => validateDatabase(previous)).not.toThrow();

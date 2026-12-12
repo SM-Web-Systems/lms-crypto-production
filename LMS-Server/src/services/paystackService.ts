@@ -110,11 +110,13 @@ export async function initializeTransaction(
 export async function verifyTransaction(reference: string): Promise<PaystackVerifyResponse['data']> {
   requirePaystackConfigured();
   const res = await fetch(`${PAYSTACK_BASE_URL}/transaction/verify/${encodeURIComponent(reference)}`, {
+    redirect: 'error',
+    signal: AbortSignal.timeout(10000),
     headers: { Authorization: `Bearer ${PAYSTACK_SECRET_KEY}` },
   });
 
   const json = (await res.json()) as PaystackVerifyResponse;
-  if (!json.status) {
+  if (!res.ok || !json.status) {
     throw new Error(`Paystack verification failed: ${json.message}`);
   }
   return json.data;
