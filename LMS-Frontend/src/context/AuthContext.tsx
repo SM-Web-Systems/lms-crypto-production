@@ -38,6 +38,13 @@ export const AuthProvider: React.FC<{children:ReactNode}> = ({children}) => {
   },[request]);
   const refresh=useCallback(async()=>{
     if(ssoPending.current)return; // completeSso verifies the new session itself.
+    const location = new URL(window.location.href);
+    if (location.pathname === '/' && location.searchParams.get('github') === 'authenticated') {
+      takeLegacyToken();
+      setStoredToken(newMarker());
+      location.searchParams.delete('github');
+      window.history.replaceState(window.history.state, '', location);
+    }
     const legacy=takeLegacyToken();
     if(legacy){
       // One-time migration: a token saved by an older version moves into the HttpOnly cookie.

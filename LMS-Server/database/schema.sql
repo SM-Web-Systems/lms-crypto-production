@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
+  auth_provider TEXT DEFAULT 'local',
   role TEXT NOT NULL DEFAULT 'student' CHECK (role IN ('student', 'lecturer', 'admin')),
   description TEXT,
   clerk_user_id TEXT,
@@ -661,6 +662,32 @@ CREATE TABLE IF NOT EXISTS user_group_members (
   joined_at TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (group_id, user_id)
 );
+
+CREATE TABLE IF NOT EXISTS github_course_connections (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  github_id INTEGER NOT NULL UNIQUE,
+  github_login TEXT NOT NULL,
+  generation TEXT NOT NULL,
+  sealed_tokens TEXT NOT NULL,
+  access_expires_at INTEGER NOT NULL,
+  refresh_expires_at INTEGER NOT NULL,
+  refresh_claim TEXT,
+  refresh_claim_expires_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS github_course_oauth_attempts (
+  state_hash TEXT PRIMARY KEY,
+  browser_hash TEXT NOT NULL,
+  verifier TEXT NOT NULL,
+  purpose TEXT NOT NULL CHECK (purpose IN ('link', 'login')),
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  session_hash TEXT,
+  expires_at INTEGER NOT NULL,
+  claimed INTEGER NOT NULL DEFAULT 0 CHECK (claimed IN (0, 1)),
+  CHECK ((purpose = 'login' AND user_id IS NULL AND session_hash IS NULL)
+    OR (purpose = 'link' AND user_id IS NOT NULL AND session_hash IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_github_course_oauth_expiry ON github_course_oauth_attempts(expires_at);
 
 -- Phase A: Login history
 CREATE TABLE IF NOT EXISTS login_history (

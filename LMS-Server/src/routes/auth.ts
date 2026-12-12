@@ -5,8 +5,25 @@ import {
   ammaLogin, ammaLink, ammaCallback, ammaMobileSession,
 } from '../controllers/authController.js';
 import { authenticate } from '../middleware/auth.js';
+import { requirePermission } from '../middleware/rbac.js';
+import {
+  gitHubCallback, gitHubConnection, gitHubRepositories, gitHubSignInStatus, removeGitHubConnection,
+  startGitHubLink, startGitHubSignIn,
+} from '../controllers/githubCourseAuthController.js';
 
 const router = Router();
+
+const gitHubFlowLimiter = rateLimit({
+  windowMs: 60_000, limit: process.env.NODE_ENV === 'production' ? 30 : 120,
+  standardHeaders: 'draft-8', legacyHeaders: false,
+});
+router.get('/github/login', gitHubFlowLimiter, startGitHubSignIn);
+router.get('/github/sign-in-status', gitHubSignInStatus);
+router.get('/github/callback', gitHubFlowLimiter, gitHubCallback);
+router.post('/github/link', gitHubFlowLimiter, authenticate, requirePermission('course.create'), startGitHubLink);
+router.get('/github/connection', authenticate, gitHubConnection);
+router.delete('/github/connection', authenticate, removeGitHubConnection);
+router.get('/github/repositories', authenticate, requirePermission('course.create'), gitHubRepositories);
 
 /**
  * @openapi

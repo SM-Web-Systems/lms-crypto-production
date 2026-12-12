@@ -1529,6 +1529,37 @@ function ensureActiveSessionsTable(): void {
 }
 startupMigrations.push(ensureActiveSessionsTable);
 
+function ensureGitHubCourseConnections(): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS github_course_connections (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      github_id INTEGER NOT NULL UNIQUE,
+      github_login TEXT NOT NULL,
+      generation TEXT NOT NULL,
+      sealed_tokens TEXT NOT NULL,
+      access_expires_at INTEGER NOT NULL,
+      refresh_expires_at INTEGER NOT NULL,
+      refresh_claim TEXT,
+      refresh_claim_expires_at INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS github_course_oauth_attempts (
+      state_hash TEXT PRIMARY KEY,
+      browser_hash TEXT NOT NULL,
+      verifier TEXT NOT NULL,
+      purpose TEXT NOT NULL CHECK (purpose IN ('link', 'login')),
+      user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+      session_hash TEXT,
+      expires_at INTEGER NOT NULL,
+      claimed INTEGER NOT NULL DEFAULT 0 CHECK (claimed IN (0, 1)),
+      CHECK ((purpose = 'login' AND user_id IS NULL AND session_hash IS NULL)
+        OR (purpose = 'link' AND user_id IS NOT NULL AND session_hash IS NOT NULL))
+    );
+    CREATE INDEX IF NOT EXISTS idx_github_course_oauth_expiry ON github_course_oauth_attempts(expires_at);
+  `);
+}
+startupMigrations.push(ensureGitHubCourseConnections);
+
 function ensureDataExportsTable(): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS data_exports (
