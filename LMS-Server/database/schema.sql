@@ -1740,6 +1740,30 @@ CREATE TABLE IF NOT EXISTS course_youtube_artifacts (
   PRIMARY KEY (channel_id, source_fingerprint)
 );
 
+CREATE TABLE IF NOT EXISTS course_private_video_streams (
+  asset_id TEXT PRIMARY KEY NOT NULL REFERENCES course_video_assets(id) ON DELETE CASCADE,
+  provider_uid TEXT UNIQUE,
+  state TEXT NOT NULL CHECK (state IN ('starting', 'processing', 'ready', 'failed', 'reconcile')),
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS course_video_entitlements (
+  course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tenant_id TEXT,
+  granted_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  price_revision TEXT NOT NULL,
+  price_minor INTEGER NOT NULL CHECK (price_minor > 0),
+  currency TEXT NOT NULL CHECK (length(currency) = 3),
+  payment_reference TEXT NOT NULL,
+  granted_at INTEGER NOT NULL,
+  expires_at INTEGER,
+  revoked_at INTEGER,
+  PRIMARY KEY (course_id, payment_reference)
+);
+
+CREATE INDEX IF NOT EXISTS idx_course_video_entitlements_learner ON course_video_entitlements(course_id, user_id, revoked_at);
+
 CREATE TABLE IF NOT EXISTS course_content_sources (
   course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
   owner TEXT NOT NULL CHECK (owner = lower(owner) AND length(owner) BETWEEN 1 AND 100),

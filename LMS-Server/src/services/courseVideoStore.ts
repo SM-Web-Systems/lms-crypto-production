@@ -98,6 +98,11 @@ export class CourseVideoStore {
     }
   }
 
+  // Only the stream ingestion service receives this original URL.
+  signOriginalForIngest(key: string, version: string): Promise<string> {
+    return getSignedUrl(this.client, new GetObjectCommand({ ...this.target, Key: key, VersionId: version }), { expiresIn: 3600 });
+  }
+
   async readUploadChunk(key: string, version: string, offset: number, length: number, total: number): Promise<Uint8Array<ArrayBuffer>> {
     const end = offset + length - 1;
     const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);

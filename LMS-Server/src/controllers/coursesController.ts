@@ -6,6 +6,7 @@ import AdmZip from 'adm-zip';
 import path from 'path';
 import fs from 'fs';
 import { db, query, queryOne, execute } from '../config/database.js';
+import { courseVideosReady } from '../services/courseVideoPlayback.js';
 import { hasPermission, getUserPermissions } from '../middleware/rbac.js';
 import { AuthRequest, Course, CourseSection, CourseWeek, CourseItem, UserDirectoryItem, ErrorCodes } from '../types/index.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -1233,8 +1234,8 @@ export function submitForApproval(req: AuthRequest, res: Response): void {
     return;
   }
 
-  const submitted = execute(`UPDATE courses SET approval_status = 'submitted' WHERE id = ? AND approval_status IN ('draft', 'rejected')
-    AND NOT EXISTS (SELECT 1 FROM course_import_videos WHERE course_id = courses.id)`, [id]);
+  const submitted = db.transaction(() => courseVideosReady(id) && execute(
+    "UPDATE courses SET approval_status = 'submitted' WHERE id = ? AND approval_status IN ('draft', 'rejected')", [id])).immediate();
   if (!submitted) {
     res.status(409).json({ success: false, error: 'The course status changed or imported videos are still awaiting playback setup' });
     return;
@@ -1271,8 +1272,8 @@ export function approveCourse(req: AuthRequest, res: Response): void {
     return;
   }
 
-  const approved = execute(`UPDATE courses SET approval_status = 'approved' WHERE id = ? AND approval_status = 'submitted'
-    AND NOT EXISTS (SELECT 1 FROM course_import_videos WHERE course_id = courses.id)`, [id]);
+  const approved = db.transaction(() => courseVideosReady(id) && execute(
+    "UPDATE courses SET approval_status = 'approved' WHERE id = ? AND approval_status = 'submitted'", [id])).immediate();
   if (!approved) {
     res.status(409).json({ success: false, error: 'The course status changed or imported videos are still awaiting playback setup' });
     return;

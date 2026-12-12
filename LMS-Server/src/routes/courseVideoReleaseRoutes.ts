@@ -3,6 +3,8 @@ import { requirePermission } from '../middleware/rbac.js';
 import { setCourseVideoPrice } from '../services/courseVideoPricing.js';
 import { courseVideoReleaseOverview, decideCourseVideoRelease, requestCourseVideoRelease } from '../services/courseVideoRelease.js';
 import { enqueueYouTubeDelivery, youtubeDeliveries } from '../services/courseYouTubeDelivery.js';
+import { prepareCourseVideoStream } from '../services/courseVideoPlayback.js';
+import { grantCourseVideoEntitlement, revokeCourseVideoEntitlement } from '../services/courseVideoEntitlements.js';
 import type { AuthRequest } from '../types/index.js';
 
 const router = Router({ mergeParams: true });
@@ -30,5 +32,11 @@ router.get('/requests/:requestId/youtube',
   endpoint(req => youtubeDeliveries(req.user!.userId, req.params.id, req.params.requestId)));
 router.post('/requests/:requestId/youtube',
   endpoint(req => enqueueYouTubeDelivery(req.user!.userId, req.params.id, req.params.requestId, req.body), 202));
+router.post('/requests/:requestId/playback',
+  endpoint(req => prepareCourseVideoStream(req.user!.userId, req.params.id, req.params.requestId, req.body)));
+router.put('/entitlements/:userId', requirePermission('billing.confirm'),
+  endpoint(req => grantCourseVideoEntitlement(req.user!.userId, req.params.id, req.params.userId, req.body)));
+router.delete('/entitlements/:userId', requirePermission('billing.confirm'),
+  endpoint(req => revokeCourseVideoEntitlement(req.user!.userId, req.params.id, req.params.userId), 204));
 
 export default router;
