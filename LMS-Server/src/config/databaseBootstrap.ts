@@ -131,7 +131,7 @@ export function validateDatabase(db: SqliteDatabase, afterMigrations = false, fo
     for (const column of table.columns) {
       // This release's additive authorization migration is safe on existing databases.
       if (!afterMigrations && table.name === 'users' && column === 'authorization_version') continue;
-      if (!afterMigrations && table.name === 'users' && ['auth_provider', 'ammawallet_issuer', 'wallet_network'].includes(column)) continue;
+      if (!afterMigrations && table.name === 'users' && (column === 'ammawallet_issuer' || column === 'wallet_network')) continue;
       // Account disable columns are added by ensureAccountStatusColumns.
       if (!afterMigrations && table.name === 'users' && ['account_status', 'disabled_at', 'disabled_by', 'disabled_reason', 'disabled_until', 'disabled_from'].includes(column)) continue;
       // Course archive columns are added by ensureCourseArchiveColumns.

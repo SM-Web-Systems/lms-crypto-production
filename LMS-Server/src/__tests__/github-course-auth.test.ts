@@ -46,6 +46,7 @@ describe('GitHub creator connection', () => {
   });
 
   beforeEach(() => {
+    db.exec("ALTER TABLE users ADD COLUMN auth_provider TEXT DEFAULT 'local'");
     vi.stubEnv('GITHUB_COURSE_ENABLED', 'true');
     vi.stubEnv('GITHUB_COURSE_SIGN_IN_ENABLED', 'true');
     vi.stubEnv('GITHUB_COURSE_APP_SLUG', 'synthetic-app');
