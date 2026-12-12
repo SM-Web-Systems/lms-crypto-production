@@ -15,6 +15,7 @@ import { supportTicketTables } from './supportTicketSchema.js';
 import { supportDeliveryTables } from './supportDeliverySchema.js';
 import { supportTelemetryTables } from './supportTelemetrySchema.js';
 import { courseContentTables } from './courseContentSchema.js';
+import { courseVideoTables } from './courseVideoSchema.js';
 import { pendingCourseCodeTables } from './pendingCourseCodeSchema.js';
 import { helpCenterTables } from './helpCenterSchema.js';
 const additiveSchemaTables = [...fundingSchemaTables, ...pushSchemaTables, ...webPushSchemaTables, ...offlineLearningSchemaTables, ...paystackPaymentTables, ...rewardClaimTables, ...ammaActivationTables, ...classInvitationTables, ...cohortInvitationTables, ...parentInvitationTables, ...emailInvitationTables, ...roleRequestTables, ...ammaWalletLinkTables, ...courseContentTables, ...pendingCourseCodeTables, ...helpCenterTables];
@@ -31,7 +32,8 @@ let initializeNew = false;
 export function requestNewDatabaseInitialization(): void { initializeNew = true; }
 
 const githubCourseTables = ['github_course_connections', 'github_course_oauth_attempts', 'github_course_imports', 'github_course_import_jobs'];
-additiveSchemaTables.push(...supportTicketTables, ...supportDeliveryTables, ...supportTelemetryTables, ...githubCourseTables);
+additiveSchemaTables.push(...supportTicketTables, ...supportDeliveryTables, ...supportTelemetryTables, ...githubCourseTables,
+  ...courseVideoTables);
 
 const canonicalSql = fs.readFileSync(fileURLToPath(new URL('../../database/schema.sql', import.meta.url)), 'utf8');
 const required = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../database/required-schema.json', import.meta.url)), 'utf8')) as { tables: Record<string, string[]>; indexes: string[]; keys: Record<string, { primary: string[]; unique: string[][]; foreign: string[][] }> };
@@ -122,6 +124,7 @@ export function validateDatabase(db: SqliteDatabase, afterMigrations = false, fo
         : ammaWalletLinkTables.includes(table.name) ? 'Amma-held wallets'
         : courseContentTables.includes(table.name) ? 'course content'
         : githubCourseTables.includes(table.name) ? 'GitHub course import'
+        : courseVideoTables.includes(table.name) ? 'course video'
         : pendingCourseCodeTables.includes(table.name) ? 'pending course access'
         : helpCenterTables.includes(table.name) ? 'Help Centre' : 'offline learning';
       if (!actual || normalize(actual.sql) !== normalize(table.ddl)) refuse(`changed ${feature} schema (${table.name})`);

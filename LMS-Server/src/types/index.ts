@@ -370,6 +370,7 @@ export interface Course {
   description?: string;
   courseCode: string;
   sections: CourseSection[];
+  hasVideoCheckout?: boolean;
   weeks?: CourseWeek[];
   sponsorLabel?: string;
   /** draft | submitted | approved | rejected | published. Only in the course-staff (access=manage) list. */

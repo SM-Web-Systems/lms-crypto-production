@@ -103,6 +103,7 @@ export interface Course {
   description?: string;
   /** Unique code for access control; students with this code can see the course and its resources. Optional for migration; defaulted in courseService. */
   courseCode?: string;
+  hasVideoCheckout?: boolean;
   /** New structure: course → weeks → sections. Use getCourseWeeks(course) for backward compat. */
   weeks?: CourseWeek[];
   /** @deprecated Use weeks[].sections. Kept for migration from old data. */

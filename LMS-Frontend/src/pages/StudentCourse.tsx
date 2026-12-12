@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { shouldOpenVideoInModal } from '../utils/mediaUrl';
 import { ArchivedCourseBanner } from '../components/CourseArchive';
+import { CourseVideoCheckoutCard } from '../components/CourseVideoCheckoutCard';
 
 const STORAGE_PREFIX = 'lms:studentCourseView:';
 
@@ -193,6 +194,18 @@ const StudentCourse: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const qCourse = searchParams.get('course');
   const qWeek = searchParams.get('week');
+  const returnedVideoReference = searchParams.get('reference') ?? searchParams.get('trxref');
+  const videoReturn = searchParams.get('videoCheckout') === 'return' && returnedVideoReference && /^lms-video-[0-9a-f]{32}$/.test(returnedVideoReference)
+    ? returnedVideoReference : undefined;
+  const clearVideoReturn = useCallback(() => {
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous);
+      next.delete('videoCheckout');
+      next.delete('reference');
+      next.delete('trxref');
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -282,10 +295,13 @@ const StudentCourse: React.FC = () => {
     const urlWeek = qWeek ?? '';
     const targetWeek = nextWeekId ?? '';
     if (qCourse !== nextCourseId || urlWeek !== targetWeek) {
-      const p = new URLSearchParams();
-      p.set('course', nextCourseId);
-      if (nextWeekId) p.set('week', nextWeekId);
-      setSearchParams(p, { replace: true });
+      setSearchParams(previous => {
+        const next = new URLSearchParams(previous);
+        next.set('course', nextCourseId);
+        if (nextWeekId) next.set('week', nextWeekId);
+        else next.delete('week');
+        return next;
+      }, { replace: true });
     }
 
     writeStoredCourseView(user?.id, nextCourseId, nextWeekId);
@@ -764,6 +780,8 @@ const StudentCourse: React.FC = () => {
           </div>
 
           <ArchivedCourseBanner course={selectedCourse} />
+          {(selectedCourse.hasVideoCheckout || videoReturn) && <CourseVideoCheckoutCard key={selectedCourse.id}
+            courseId={selectedCourse.id} returnReference={videoReturn} onReturnHandled={clearVideoReturn} />}
           <div className="rounded-xl border border-neutral-200/90 bg-white shadow-card overflow-hidden flex flex-col min-h-[min(70vh,calc(100vh-8rem))] ring-1 ring-neutral-900/5">
         <div className="sticky top-0 z-20 border-b border-neutral-200 bg-gradient-to-b from-white to-neutral-50/90 backdrop-blur-md px-4 py-4 sm:px-5">
           <h2 className="text-base sm:text-lg font-bold text-primary-dark tracking-tight">{selectedCourse.title}</h2>

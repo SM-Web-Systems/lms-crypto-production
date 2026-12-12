@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 2,
+  "courseCode": "VIDEO-AUTHORING-101",
+  "title": "Video course example",
+  "modules": [
+    {
+      "key": "getting-started",
+      "title": "Getting started",
+      "lessons": [
+        {
+          "key": "welcome",
+          "title": "Welcome",
+          "file": "lessons/welcome.md",
+          "video": { "youtubeVideoId": "fixture_001" }
+        },
+        {
+          "key": "walkthrough",
+          "title": "Walkthrough",
+          "video": { "assetId": "efa7c187-cc45-4dbf-9929-196b9a97b5ef" }
+        }
+      ]
+    }
+  ]
+}

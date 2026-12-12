@@ -5,6 +5,7 @@ import { parseFlatSections } from '../utils/courseHelpers.js';
 import { renderMarkdownToSafeHtml } from '../utils/markdownProcessor.js';
 import logger from '../utils/logger.js';
 import { canAccessCourse } from './courseAccessService.js';
+import { managedVideoLessons } from './courseVideoPlayback.js';
 
 /**
  * Course content resolved on the server, so web and mobile show the same lesson.
@@ -144,7 +145,10 @@ function items(course: CourseRow) {
 }
 
 export function findItem(course: CourseRow, itemId: string) {
-  return items(course).find(entry => entry.item.id === itemId) ?? null;
+  const legacy = items(course).find(entry => entry.item.id === itemId);
+  if (legacy) return legacy;
+  const video = managedVideoLessons(course.id).find(entry => entry.itemId === itemId);
+  return video ? { sectionId: video.sectionId, item: { id: video.itemId, type: 'video', title: video.title } as RawItem } : null;
 }
 
 /** A lesson's title for reports, never its internal id: "Lesson (removed)" when the item is no longer in the course. */
@@ -188,7 +192,10 @@ export async function lessonReading(userId: string, courseId: string, itemId: st
 /** Every lesson with the fields a client needs to show or download it, and a version that changes with the course. */
 export function contentManifest(userId: string, courseId: string) {
   const course = readableCourse(userId, courseId);
-  const contentVersion = createHash('sha256').update(course.sections || '').digest('hex');
+  const managed = managedVideoLessons(courseId);
+  const hash = createHash('sha256').update(course.sections || '');
+  if (managed.length) hash.update(JSON.stringify(managed));
+  const contentVersion = hash.digest('hex');
   const lessons = items(course).filter(({ item }) => typeof item.id === 'string').map(({ sectionId, item }) => {
     const url = str(item.url);
     const type = typeof item.type === 'string' ? item.type : 'unknown';
@@ -203,5 +210,7 @@ export function contentManifest(userId: string, courseId: string) {
       readingPath: hasReading ? `/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(item.id as string)}/reading` : null,
     };
   });
-  return { courseId, contentVersion, lessons };
+  return { courseId, contentVersion, lessons: [...lessons, ...managed.map(({ itemId, ...video }) => ({
+    ...video, id: itemId, type: 'video', youtubeId: null, youtubeWatchUrl: null, downloadUrl: null, readingPath: null,
+  }))] };
 }

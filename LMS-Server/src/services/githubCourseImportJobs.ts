@@ -1,8 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { db, execute, query, queryOne } from '../config/database.js';
+import { db, execute, queryOne } from '../config/database.js';
 import { getUserPermissions, hasPermission } from '../middleware/rbac.js';
-import { assertAccountActive } from './accountStatusService.js';
 import { canAccessCourse } from './courseAccessService.js';
+import { tenantForCreator } from './courseCreationScope.js';
+import { replaceCourseImportVideos, resolveCourseVideoOriginals } from './courseImportVideos.js';
+import { originalStorageKey, privateCourseVideoStore } from './courseVideoStore.js';
 import { backUpCourseRevision, githubBackupInstallation } from './githubCourseBackup.js';
 import { loadGitHubCoursePackage, CoursePackageError } from './githubCoursePackage.js';
 import { connectionForUser, githubCourseConfig, githubUserAccessToken } from './githubCourseConnections.js';
@@ -64,21 +66,6 @@ function backupConfig() {
     throw new GitHubSourceError(503, 'The private course backup is unavailable');
   }
   return { org, clientId, privateKey: privateKey.replace(/\\n/g, '\n'), installationId };
-}
-
-function tenantForCreator(userId: string): string | null {
-  assertAccountActive(userId);
-  const user = queryOne<{ deletion_status: string | null }>('SELECT deletion_status FROM users WHERE id = ?', [userId]);
-  if (!user || user.deletion_status === 'pending_deletion' || user.deletion_status === 'finalized'
-    || !hasPermission(userId, 'course.create')) {
-    throw new GitHubSourceError(403, 'Course creation permission is required');
-  }
-  if (hasPermission(userId, 'tenant.manage')) return null;
-  const memberships = query<{ tenant_id: string }>('SELECT tenant_id FROM tenant_users WHERE user_id = ? LIMIT 2', [userId]);
-  if (memberships.length > 1) {
-    throw new GitHubSourceError(409, 'A single LMS tenant is required for this import');
-  }
-  return memberships[0]?.tenant_id ?? null;
 }
 
 function courseHash(course: Pick<StoredCourse, 'title' | 'description' | 'course_code' | 'sections'>): string {
@@ -214,8 +201,23 @@ export async function runNextGitHubCourseImport(): Promise<void> {
     const input = await loadGitHubCoursePackage(mapping.course_id, (path, maxBytes) => {
       renew(job);
       return source.readBlob(path, maxBytes);
-    });
+    }, { allowVideo: process.env.GITHUB_COURSE_VIDEO_ENABLED === 'true' });
     checkDraft(mapping, input.course);
+    assertScope();
+    const videoOriginals = resolveCourseVideoOriginals(input.videoReferences, mapping.creator_id, mapping.tenant_id);
+    for (const { assetId, storageKey, storageVersion, byteLength } of videoOriginals) {
+      renew(job);
+      if (storageKey !== originalStorageKey(assetId) || storageVersion === 'null') {
+        throw new CoursePackageError('video', 'A private original has invalid storage provenance');
+      }
+      let available: boolean;
+      try {
+        available = await privateCourseVideoStore().containsVersion(storageKey, storageVersion, byteLength);
+      } catch {
+        throw new GitHubSourceError(503, 'Private video storage is unavailable');
+      }
+      if (!available) throw new CoursePackageError('video', 'The pinned private original is unavailable');
+    }
     assertScope();
     renew(job);
 
@@ -225,6 +227,7 @@ export async function runNextGitHubCourseImport(): Promise<void> {
       marker: mapping.backup_marker, repositoryId: mapping.backup_repository_id,
     }, {
       sourceRepositoryId: mapping.source_repository_id, sourceSha: source.sha, digest: input.digest, files: input.files,
+      videoOriginals,
     }, (path, method, body) => {
       renew(job);
       return request(path, method, body);
@@ -235,6 +238,10 @@ export async function runNextGitHubCourseImport(): Promise<void> {
     db.transaction(() => {
       renew(job);
       assertScope();
+      const currentOriginals = resolveCourseVideoOriginals(input.videoReferences, mapping.creator_id, mapping.tenant_id);
+      if (JSON.stringify(currentOriginals) !== JSON.stringify(videoOriginals)) {
+        throw new GitHubSourceError(409, 'A private video original changed during import. Import the course again.');
+      }
       const course = input.course;
       const existing = checkDraft(mapping, course);
       const record = { title: course.title, description: course.description ?? null, course_code: course.courseCode,
@@ -248,6 +255,7 @@ export async function runNextGitHubCourseImport(): Promise<void> {
         [course.id, record.title, record.description, record.course_code, record.sections, mapping.tenant_id]);
         execute('INSERT OR IGNORE INTO course_lecturers (course_id, user_id) VALUES (?, ?)', [course.id, mapping.creator_id]);
       }
+      replaceCourseImportVideos(course.id, source.sha, input.videoReferences);
       execute(`UPDATE github_course_imports SET applied_source_sha = ?, applied_course_hash = ?, backup_repository_id = ?
         WHERE course_id = ?`, [source.sha, courseHash(record), snapshot.repositoryId, course.id]);
       execute(`UPDATE github_course_import_jobs SET status = 'succeeded', backup_commit_sha = ?, lease_token = NULL,
