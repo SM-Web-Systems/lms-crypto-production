@@ -1233,7 +1233,12 @@ export function submitForApproval(req: AuthRequest, res: Response): void {
     return;
   }
 
-  execute("UPDATE courses SET approval_status = 'submitted' WHERE id = ?", [id]);
+  const submitted = execute(`UPDATE courses SET approval_status = 'submitted' WHERE id = ? AND approval_status IN ('draft', 'rejected')
+    AND NOT EXISTS (SELECT 1 FROM course_import_videos WHERE course_id = courses.id)`, [id]);
+  if (!submitted) {
+    res.status(409).json({ success: false, error: 'The course status changed or imported videos are still awaiting playback setup' });
+    return;
+  }
 
   const existing = queryOne<{ id: string }>('SELECT id FROM course_approval_workflow WHERE course_id = ?', [id]);
   if (existing) {
@@ -1266,7 +1271,12 @@ export function approveCourse(req: AuthRequest, res: Response): void {
     return;
   }
 
-  execute("UPDATE courses SET approval_status = 'approved' WHERE id = ?", [id]);
+  const approved = execute(`UPDATE courses SET approval_status = 'approved' WHERE id = ? AND approval_status = 'submitted'
+    AND NOT EXISTS (SELECT 1 FROM course_import_videos WHERE course_id = courses.id)`, [id]);
+  if (!approved) {
+    res.status(409).json({ success: false, error: 'The course status changed or imported videos are still awaiting playback setup' });
+    return;
+  }
   execute(
     "UPDATE course_approval_workflow SET status = 'approved', reviewed_by = ?, reviewed_at = datetime('now') WHERE course_id = ?",
     [userId, id],
