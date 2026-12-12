@@ -5,6 +5,7 @@ export const courseVideoTables = [
   'course_youtube_connections', 'course_youtube_oauth_attempts',
   'course_youtube_deliveries', 'course_youtube_artifacts',
   'course_private_video_streams', 'course_video_entitlements',
+  'course_video_checkout_orders', 'course_video_checkout_refunds',
 ];
 
 export const courseVideoSchema = `
@@ -185,4 +186,35 @@ CREATE TABLE IF NOT EXISTS course_video_entitlements (
 );
 
 CREATE INDEX IF NOT EXISTS idx_course_video_entitlements_learner ON course_video_entitlements(course_id, user_id, revoked_at);
+
+CREATE TABLE IF NOT EXISTS course_video_checkout_orders (
+  reference TEXT PRIMARY KEY NOT NULL,
+  course_id TEXT REFERENCES courses(id) ON DELETE SET NULL,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  metadata_digest TEXT NOT NULL,
+  tenant_id TEXT,
+  price_revision TEXT NOT NULL,
+  amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+  currency TEXT NOT NULL CHECK (length(currency) = 3),
+  state TEXT NOT NULL CHECK (state IN ('open', 'paid', 'refunded')),
+  checkout_url TEXT,
+  init_claim TEXT,
+  init_claim_expires_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_course_video_checkout_open ON course_video_checkout_orders(course_id, user_id) WHERE state = 'open';
+CREATE INDEX IF NOT EXISTS idx_course_video_checkout_buyer ON course_video_checkout_orders(course_id, user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS course_video_checkout_refunds (
+  order_reference TEXT NOT NULL REFERENCES course_video_checkout_orders(reference) ON DELETE RESTRICT,
+  provider_refund_id TEXT,
+  provider_refund_reference TEXT,
+  amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+  created_at INTEGER NOT NULL,
+  CHECK (provider_refund_id IS NOT NULL OR provider_refund_reference IS NOT NULL),
+  UNIQUE (order_reference, provider_refund_id),
+  UNIQUE (order_reference, provider_refund_reference)
+);
 `;

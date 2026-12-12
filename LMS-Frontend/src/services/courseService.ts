@@ -12,6 +12,7 @@ function generateId(): string {
 type ApiCourse = {
   id: string; title: string; description?: string; courseCode?: string; sections?: unknown; weeks?: unknown;
   sponsorLabel?: string; approvalStatus?: string;
+  hasVideoCheckout?: boolean;
   archived?: boolean; suspended?: boolean; archivedAt?: string; archiveReason?: string; archivedByName?: string; replacedBy?: { id: string; title: string };
 };
 
@@ -23,6 +24,7 @@ function fromApiCourse(c: ApiCourse): Course {
     title: c.title,
     description: c.description,
     courseCode: c.courseCode,
+    ...(c.hasVideoCheckout === true ? { hasVideoCheckout: true } : {}),
     sections,
     ...(weeks ? { weeks } : {}),
     ...(c.sponsorLabel ? { sponsorLabel: c.sponsorLabel } : {}),

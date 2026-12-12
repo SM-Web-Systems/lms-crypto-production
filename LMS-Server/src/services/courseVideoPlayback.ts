@@ -50,6 +50,10 @@ export function courseVideosReady(courseId: string): boolean {
   return required === new Set(playbackRows(courseId).map(row => row.itemId)).size;
 }
 
+export function courseHasPaidPlayback(courseId: string): boolean {
+  return playbackRows(courseId).some(row => row.priceMinor > 0 && row.classification === 'core' && row.streamUid !== null);
+}
+
 export function managedVideoLessons(courseId: string) {
   if (!videoPlaybackEnabled()) return [];
   const ready = new Map<string, PlaybackRow>();

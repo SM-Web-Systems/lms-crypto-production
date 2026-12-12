@@ -7,6 +7,7 @@ import path from 'path';
 import fs from 'fs';
 import { db, query, queryOne, execute } from '../config/database.js';
 import { courseVideosReady } from '../services/courseVideoPlayback.js';
+import { courseVideoCheckoutEnabled } from '../services/courseVideoCheckout.js';
 import { hasPermission, getUserPermissions } from '../middleware/rbac.js';
 import { AuthRequest, Course, CourseSection, CourseWeek, CourseItem, UserDirectoryItem, ErrorCodes } from '../types/index.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -35,6 +36,7 @@ interface CourseRow {
   archived_by_name?: string | null;
   replaced_by_id?: string | null;
   replaced_by_title?: string | null;
+  has_video_checkout?: number;
 }
 
 /** Archive columns for a course row aliased `c`; staff lists also get the reason and who archived it. */
@@ -100,6 +102,7 @@ function rowToCourse(row: CourseRow): Course {
     ...(weeks ? { weeks: ensurePdfFileUrlsWeeks(weeks) } : {}),
     ...(row.sponsor_label ? { sponsorLabel: row.sponsor_label } : {}),
     ...(row.approval_status ? { approvalStatus: row.approval_status } : {}),
+    ...(row.has_video_checkout ? { hasVideoCheckout: true } : {}),
     // The administrator's note when a course was sent back, so the lecturer can see why (N1).
     ...(row.approval_status === 'rejected' && row.approval_note ? { approvalNote: row.approval_note } : {}),
     ...(row.archived_at ? { archived: true, archivedAt: row.archived_at } : {}),
@@ -127,6 +130,9 @@ export async function getCourses(req: AuthRequest, res: Response, next: NextFunc
       'SELECT c.id, c.title, c.description, c.course_code, c.sections, c.sponsor_label'
         + (access === 'manage'
           ? ", c.approval_status, (SELECT w.review_note FROM course_approval_workflow w WHERE w.course_id = c.id) AS approval_note"
+          : '')
+        + (access === 'enrolled' && courseVideoCheckoutEnabled()
+          ? ', (c.archived_at IS NULL AND EXISTS (SELECT 1 FROM course_video_pricing vp WHERE vp.course_id = c.id AND vp.price_minor > 0)) AS has_video_checkout'
           : '')
         + archiveSelect(access === 'manage')
         + ' FROM courses c' + ARCHIVE_JOIN + ' WHERE ' + scope.sql + ' ORDER BY c.title',

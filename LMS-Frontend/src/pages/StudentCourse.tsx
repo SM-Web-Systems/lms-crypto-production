@@ -29,6 +29,7 @@ import {
 import { shouldOpenVideoInModal } from '../utils/mediaUrl';
 import { ArchivedCourseBanner } from '../components/CourseArchive';
 import { flatItemsForCourse, readLastWeekForCourse, readStoredCourseView, writeStoredCourseView } from '../utils/studentCoursePath';
+import { CourseVideoCheckoutCard } from '../components/CourseVideoCheckoutCard';
 
 function countCourseMaterials(course: Course): number {
   return getCourseWeeks(course).reduce(
@@ -140,6 +141,18 @@ const StudentCourse: React.FC = () => {
   const qCourse = searchParams.get('course');
   const qWeek = searchParams.get('week');
   const qItem = searchParams.get('item');
+  const returnedVideoReference = searchParams.get('reference') ?? searchParams.get('trxref');
+  const videoReturn = searchParams.get('videoCheckout') === 'return' && returnedVideoReference && /^lms-video-[0-9a-f]{32}$/.test(returnedVideoReference)
+    ? returnedVideoReference : undefined;
+  const clearVideoReturn = useCallback(() => {
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous);
+      next.delete('videoCheckout');
+      next.delete('reference');
+      next.delete('trxref');
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
   const [courses, setCourses] = useState<Course[]>([]);
   // Done items per course for the course cards. A new browser or phone has nothing saved locally, so the cards
   // also read the server's completions; without that they showed 0% for a course the learner had finished.
@@ -251,12 +264,17 @@ const StudentCourse: React.FC = () => {
 
     const itemId = qWeek === nextWeekId && weeks.find(week => week.id === nextWeekId)?.sections
       .some(section => section.items.some(item => item.id === qItem)) ? qItem : null;
-    if (qWeek !== nextWeekId || qItem !== itemId) {
-      const p = new URLSearchParams();
-      p.set('course', nextCourseId);
-      if (nextWeekId) p.set('week', nextWeekId);
-      if (itemId) p.set('item', itemId);
-      setSearchParams(p, { replace: true });
+    if (qCourse !== nextCourseId || qWeek !== nextWeekId || qItem !== itemId) {
+      // Keep other params (such as a video checkout return) while syncing course, week and item.
+      setSearchParams(previous => {
+        const next = new URLSearchParams(previous);
+        next.set('course', nextCourseId);
+        if (nextWeekId) next.set('week', nextWeekId);
+        else next.delete('week');
+        if (itemId) next.set('item', itemId);
+        else next.delete('item');
+        return next;
+      }, { replace: true });
     }
 
     writeStoredCourseView(user?.id, nextCourseId, nextWeekId);
@@ -732,6 +750,8 @@ const StudentCourse: React.FC = () => {
           </div>
 
           <ArchivedCourseBanner course={selectedCourse} />
+          {(selectedCourse.hasVideoCheckout || videoReturn) && <CourseVideoCheckoutCard key={selectedCourse.id}
+            courseId={selectedCourse.id} returnReference={videoReturn} onReturnHandled={clearVideoReturn} />}
           <div className="rounded-xl border border-neutral-200/90 bg-white shadow-card overflow-hidden flex flex-col min-h-[min(70vh,calc(100vh-8rem))] ring-1 ring-neutral-900/5">
         <div className="sticky top-0 z-20 border-b border-neutral-200 bg-gradient-to-b from-white to-neutral-50/90 backdrop-blur-md px-4 py-4 sm:px-5">
           <h2 className="text-base sm:text-lg font-bold text-primary-dark tracking-tight">{selectedCourse.title}</h2>
