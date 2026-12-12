@@ -1,5 +1,5 @@
 // Asset rows represent verified immutable originals in the private media store.
-export const courseVideoTables = ['course_video_assets', 'course_import_videos'];
+export const courseVideoTables = ['course_video_assets', 'course_import_videos', 'course_video_uploads'];
 
 export const courseVideoSchema = `
 CREATE TABLE IF NOT EXISTS course_video_assets (
@@ -13,6 +13,19 @@ CREATE TABLE IF NOT EXISTS course_video_assets (
   verified_at INTEGER NOT NULL CHECK (verified_at > 0),
   UNIQUE (storage_key, storage_version)
 );
+
+CREATE TABLE IF NOT EXISTS course_video_uploads (
+  id TEXT PRIMARY KEY NOT NULL,
+  owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tenant_id TEXT,
+  byte_length INTEGER NOT NULL CHECK (byte_length > 0),
+  multipart_id TEXT,
+  expires_at INTEGER NOT NULL,
+  finish_claim TEXT,
+  finish_claim_expires_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_course_video_upload_owner ON course_video_uploads(owner_id, expires_at);
 
 CREATE TABLE IF NOT EXISTS course_import_videos (
   course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,

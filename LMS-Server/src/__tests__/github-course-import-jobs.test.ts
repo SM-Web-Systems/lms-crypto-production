@@ -9,6 +9,7 @@ import app from '../app.js';
 import { db } from '../config/database.js';
 import { loadCanonicalSchema, validateDatabase } from '../config/databaseBootstrap.js';
 import { courseVideoSchema } from '../config/courseVideoSchema.js';
+import { CourseVideoStore, originalStorageKey } from '../services/courseVideoStore.js';
 import { githubCourseConfig, saveGitHubConnection } from '../services/githubCourseConnections.js';
 import { runNextGitHubCourseImport } from '../services/githubCourseImportJobs.js';
 import { makeToken } from './helpers/auth.js';
@@ -38,7 +39,7 @@ function creator() {
 }
 
 function registerOriginal(ownerId: string, tenantId: string | null = null) {
-  const original = { assetId, storageKey: 'originals/synthetic.mp4', storageVersion: 'fixture-v1',
+  const original = { assetId, storageKey: originalStorageKey(assetId), storageVersion: 'fixture-v1',
     sha256: '1'.repeat(64), byteLength: 1024 };
   db.prepare(`INSERT INTO course_video_assets
     (id, owner_id, tenant_id, storage_key, storage_version, sha256, byte_length, verified_at)
@@ -52,12 +53,14 @@ it('accepts a pre-video database and applies the same schema as a fresh installa
   try {
     loadCanonicalSchema(previous);
     const videoTables = previous.prepare(`SELECT name FROM sqlite_master
-      WHERE name IN ('course_import_videos', 'course_video_assets') ORDER BY name`);
-    previous.exec('DROP TABLE course_import_videos; DROP TABLE course_video_assets;');
+      WHERE name IN ('course_import_videos', 'course_video_assets', 'course_video_uploads') ORDER BY name`);
+    previous.exec('DROP TABLE course_import_videos; DROP TABLE course_video_assets; DROP TABLE course_video_uploads;');
     expect(() => validateDatabase(previous)).not.toThrow();
     previous.exec(courseVideoSchema);
     previous.exec(courseVideoSchema);
-    expect(videoTables.all()).toEqual([{ name: 'course_import_videos' }, { name: 'course_video_assets' }]);
+    expect(videoTables.all()).toEqual([
+      { name: 'course_import_videos' }, { name: 'course_video_assets' }, { name: 'course_video_uploads' },
+    ]);
     // Preflight compares the installed additive table definitions with the canonical schema.
     expect(() => validateDatabase(previous)).not.toThrow();
   } finally {
@@ -75,6 +78,7 @@ describe('GitHub import from creator repo to LMS and organization backup', () =>
   let manifestOverride: string | undefined;
   let backupFiles: { path: string; content: string }[] | undefined;
   let beforeBackupCommit: (() => void) | undefined;
+  let missingOriginal: boolean;
 
   beforeEach(() => {
     sourceSha = 'e'.repeat(40);
@@ -86,9 +90,16 @@ describe('GitHub import from creator repo to LMS and organization backup', () =>
     manifestOverride = undefined;
     backupFiles = undefined;
     beforeBackupCommit = undefined;
+    missingOriginal = false;
+    vi.spyOn(CourseVideoStore.prototype, 'containsVersion').mockImplementation(async (key, version, length) => (
+      key === originalStorageKey(assetId) && version === 'fixture-v1' && length === 1024 && !missingOriginal
+    ));
     const env = {
       GITHUB_COURSE_ENABLED: 'true',
       GITHUB_COURSE_VIDEO_ENABLED: 'false',
+      COURSE_VIDEO_AWS_REGION: 'us-east-1',
+      COURSE_VIDEO_AWS_BUCKET: 'synthetic-course-originals',
+      COURSE_VIDEO_AWS_ACCOUNT_ID: '123456789012',
       GITHUB_COURSE_CLIENT_ID: 'source-fixture',
       GITHUB_COURSE_CLIENT_SECRET: 'source-secret',
       GITHUB_COURSE_CALLBACK_URL: 'http://localhost:3001/api/v1/auth/github/callback',
@@ -151,7 +162,7 @@ describe('GitHub import from creator repo to LMS and organization backup', () =>
     });
   });
 
-  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
   it('reserves one job, recovers a backup failure, updates the same draft, and preserves local changes', async () => {
     const actor = creator();
@@ -218,7 +229,7 @@ describe('GitHub import from creator repo to LMS and organization backup', () =>
     expect(JSON.parse(backupFiles!.find(({ path }) => path === 'lms-backup.json')!.content))
       .toMatchObject({ sourceSha, videoOriginals: [original] });
     const draft = await request(app).get(`/api/v1/courses/${courseId}`).set(auth).expect(200);
-    expect(JSON.stringify(draft.body)).not.toMatch(/fixture_001|synthetic\.mp4|efa7c187/);
+    expect(JSON.stringify(draft.body)).not.toMatch(/fixture_001|course-originals|efa7c187/);
     await request(app).post(`/api/v1/courses/${courseId}/submit-for-approval`).set(auth).expect(409);
 
     sourceSha = 'f'.repeat(40);
@@ -233,13 +244,17 @@ describe('GitHub import from creator repo to LMS and organization backup', () =>
     await request(app).post(`/api/v1/courses/${courseId}/submit-for-approval`).set(auth).expect(200);
   });
 
-  it.each(['disabled', 'missing', 'different owner', 'different tenant', 'changed version'] as const)(
+  it.each(['disabled', 'missing', 'different owner', 'different tenant', 'changed version', 'removed object'] as const)(
     'does not create a video draft with a %s original or feature', async scenario => {
       const actor = creator();
       const auth = { Authorization: `Bearer ${actor.token}` };
       if (scenario !== 'disabled') vi.stubEnv('GITHUB_COURSE_VIDEO_ENABLED', 'true');
       if (scenario === 'different owner') registerOriginal(creator().id);
       if (scenario === 'different tenant') registerOriginal(actor.id, 'other-tenant');
+      if (scenario === 'removed object') {
+        registerOriginal(actor.id);
+        missingOriginal = true;
+      }
       if (scenario === 'changed version') {
         registerOriginal(actor.id);
         beforeBackupCommit = () => {
