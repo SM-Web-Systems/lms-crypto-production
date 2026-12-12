@@ -11,6 +11,7 @@ import {
 } from '../services/githubCourseConnections.js';
 import { GitHubOAuthClient, makeGitHubAuthorization } from '../services/githubOAuthClient.js';
 import { GitHubSourceError } from '../services/githubCourseSource.js';
+import { getGitHubCourseImport, queueGitHubCourseImport } from '../services/githubCourseImportJobs.js';
 import { compatibleRole } from '../services/roleCompatibilityService.js';
 import { ErrorCodes, type AuthRequest } from '../types/index.js';
 import { setSessionCookie } from '../utils/sessionCookie.js';
@@ -172,12 +173,15 @@ export function gitHubConnection(req: AuthRequest, res: Response, next: NextFunc
   try {
     const config = githubCourseConfig();
     const connection = connectionForUser(req.user!.userId);
+    const template = URL.parse(process.env.GITHUB_COURSE_TEMPLATE_URL ?? '');
     res.set('Cache-Control', 'no-store').json({
       success: true,
       data: {
         enabled: Boolean(config),
         connection: connection ? { login: connection.github_login } : null,
         installationUrl: config ? `https://github.com/apps/${config.appSlug}/installations/new` : null,
+        backupOrg: config ? process.env.GITHUB_COURSE_BACKUP_ORG || null : null,
+        templateUrl: template?.origin === 'https://github.com' ? template.href : null,
       },
     });
   } catch (error) {
@@ -221,6 +225,33 @@ export async function gitHubRepositories(req: AuthRequest, res: Response, next: 
       ? await client.installations(token, page)
       : await client.repositories(token, positiveInteger(req.query.installationId), page);
     res.set('Cache-Control', 'no-store').json({ success: true, data });
+  } catch (error) {
+    handle(error, next);
+  }
+}
+
+export async function enqueueGitHubCourseImport(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const body = req.body as { repositoryId?: unknown; owner?: unknown; name?: unknown } | undefined;
+    if (typeof body?.repositoryId !== 'number' || !Number.isSafeInteger(body.repositoryId) || body.repositoryId <= 0
+      || typeof body.owner !== 'string' || body.owner.length > 100
+      || typeof body.name !== 'string' || body.name.length > 100) {
+      throw new AppError('Select a GitHub repository', 400, ErrorCodes.VALIDATION_ERROR);
+    }
+    const job = await queueGitHubCourseImport(req.user!.userId, {
+      id: body.repositoryId, owner: body.owner, name: body.name,
+    });
+    res.status(job.status === 'succeeded' ? 200 : 202).json({ success: true, data: job });
+  } catch (error) {
+    handle(error, next);
+  }
+}
+
+export function gitHubCourseImportStatus(req: AuthRequest, res: Response, next: NextFunction): void {
+  try {
+    const job = getGitHubCourseImport(req.user!.userId, req.params.jobId);
+    if (!job) throw new AppError('Course import is unavailable', 404, ErrorCodes.NOT_FOUND);
+    res.set('Cache-Control', 'no-store').json({ success: true, data: job });
   } catch (error) {
     handle(error, next);
   }

@@ -30,7 +30,8 @@ import { detectSchemaVersion } from '../scripts/migrateRewardTxnCheck.js';
 let initializeNew = false;
 export function requestNewDatabaseInitialization(): void { initializeNew = true; }
 
-additiveSchemaTables.push(...supportTicketTables, ...supportDeliveryTables, ...supportTelemetryTables);
+const githubCourseTables = ['github_course_connections', 'github_course_oauth_attempts', 'github_course_imports', 'github_course_import_jobs'];
+additiveSchemaTables.push(...supportTicketTables, ...supportDeliveryTables, ...supportTelemetryTables, ...githubCourseTables);
 
 const canonicalSql = fs.readFileSync(fileURLToPath(new URL('../../database/schema.sql', import.meta.url)), 'utf8');
 const required = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../database/required-schema.json', import.meta.url)), 'utf8')) as { tables: Record<string, string[]>; indexes: string[]; keys: Record<string, { primary: string[]; unique: string[][]; foreign: string[][] }> };
@@ -120,6 +121,7 @@ export function validateDatabase(db: SqliteDatabase, afterMigrations = false, fo
         : roleRequestTables.includes(table.name) ? 'role requests'
         : ammaWalletLinkTables.includes(table.name) ? 'Amma-held wallets'
         : courseContentTables.includes(table.name) ? 'course content'
+        : githubCourseTables.includes(table.name) ? 'GitHub course import'
         : pendingCourseCodeTables.includes(table.name) ? 'pending course access'
         : helpCenterTables.includes(table.name) ? 'Help Centre' : 'offline learning';
       if (!actual || normalize(actual.sql) !== normalize(table.ddl)) refuse(`changed ${feature} schema (${table.name})`);
@@ -129,7 +131,7 @@ export function validateDatabase(db: SqliteDatabase, afterMigrations = false, fo
     for (const column of table.columns) {
       // This release's additive authorization migration is safe on existing databases.
       if (!afterMigrations && table.name === 'users' && column === 'authorization_version') continue;
-      if (!afterMigrations && table.name === 'users' && (column === 'ammawallet_issuer' || column === 'wallet_network')) continue;
+      if (!afterMigrations && table.name === 'users' && ['auth_provider', 'ammawallet_issuer', 'wallet_network'].includes(column)) continue;
       // Account disable columns are added by ensureAccountStatusColumns.
       if (!afterMigrations && table.name === 'users' && ['account_status', 'disabled_at', 'disabled_by', 'disabled_reason', 'disabled_until', 'disabled_from'].includes(column)) continue;
       // Course archive columns are added by ensureCourseArchiveColumns.

@@ -4,7 +4,10 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import type { User } from '../types/api';
 const mocks = vi.hoisted(() => ({post: vi.fn(), status: vi.fn()}));
-vi.mock('../services/api', () => ({default: {post: mocks.post}}));
+vi.mock('../services/api', () => ({default: {
+  post: mocks.post,
+  get: vi.fn().mockResolvedValue({data: {success: true, data: {enabled: false}}}),
+}}));
 vi.mock('../services/walletService', () => ({getWalletStatus: mocks.status}));
 vi.mock('../context/useAuth', () => ({useAuth: () => ({login: vi.fn()})}));
 import AmmaWalletConnection from '../components/AmmaWalletConnection';

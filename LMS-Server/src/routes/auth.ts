@@ -9,6 +9,7 @@ import { requirePermission } from '../middleware/rbac.js';
 import {
   gitHubCallback, gitHubConnection, gitHubRepositories, gitHubSignInStatus, removeGitHubConnection,
   startGitHubLink, startGitHubSignIn,
+  enqueueGitHubCourseImport, gitHubCourseImportStatus,
 } from '../controllers/githubCourseAuthController.js';
 
 const router = Router();
@@ -24,6 +25,8 @@ router.post('/github/link', gitHubFlowLimiter, authenticate, requirePermission('
 router.get('/github/connection', authenticate, gitHubConnection);
 router.delete('/github/connection', authenticate, removeGitHubConnection);
 router.get('/github/repositories', authenticate, requirePermission('course.create'), gitHubRepositories);
+router.post('/github/imports', authenticate, requirePermission('course.create'), enqueueGitHubCourseImport);
+router.get('/github/imports/:jobId', authenticate, requirePermission('course.create'), gitHubCourseImportStatus);
 
 /**
  * @openapi

@@ -1556,6 +1556,39 @@ function ensureGitHubCourseConnections(): void {
         OR (purpose = 'link' AND user_id IS NOT NULL AND session_hash IS NOT NULL))
     );
     CREATE INDEX IF NOT EXISTS idx_github_course_oauth_expiry ON github_course_oauth_attempts(expires_at);
+
+    CREATE TABLE IF NOT EXISTS github_course_imports (
+      course_id TEXT PRIMARY KEY,
+      creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      tenant_id TEXT,
+      source_repository_id INTEGER NOT NULL,
+      backup_org TEXT NOT NULL,
+      backup_marker TEXT NOT NULL,
+      backup_repository_id INTEGER,
+      applied_source_sha TEXT,
+      applied_course_hash TEXT,
+      UNIQUE (creator_id, source_repository_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS github_course_import_jobs (
+      id TEXT PRIMARY KEY,
+      course_id TEXT NOT NULL REFERENCES github_course_imports(course_id) ON DELETE CASCADE,
+      source_sha TEXT NOT NULL,
+      source_owner TEXT NOT NULL,
+      source_name TEXT NOT NULL,
+      connection_generation TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'succeeded', 'failed')),
+      attempt INTEGER NOT NULL DEFAULT 0,
+      ready_at INTEGER NOT NULL,
+      lease_token TEXT,
+      lease_expires_at INTEGER,
+      message TEXT,
+      backup_commit_sha TEXT,
+      UNIQUE (course_id, source_sha)
+    );
+    CREATE INDEX IF NOT EXISTS idx_github_course_jobs_ready ON github_course_import_jobs(status, ready_at);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_github_course_jobs_active
+      ON github_course_import_jobs(course_id) WHERE status IN ('queued', 'running');
   `);
 }
 startupMigrations.push(ensureGitHubCourseConnections);

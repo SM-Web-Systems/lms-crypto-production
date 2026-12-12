@@ -6,4 +6,4 @@ Create a repository from this template. Edit `course.json`, write your lessons i
 
 Only the manifest and declared lesson files are copied to the private LMS organization backup. Keep secrets, student data and private notes outside the course package. Append your own license if you intend to distribute the course.
 
-To update a draft, push your changes and use **Check for updates** in the LMS. Review the draft in the course editor before requesting publication.
+To update a draft, push your changes, select the same repository in the LMS, and choose **Import as draft** again. Review the draft in the course editor before requesting publication.

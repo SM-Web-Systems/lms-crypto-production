@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import GitHubCourseImport from '../components/GitHubCourseImport';
 import { Card, CardContent } from '../components/Card';
 import { Button } from '../components/Button';
 import Input, { TextArea } from '../components/Input';
@@ -1043,6 +1044,12 @@ const AdminCourse: React.FC = () => {
               <Download className="h-4 w-4 mr-2" />
               Download CSV template
             </Button>
+            {hasCapability(user, 'course.create') && (
+              <GitHubCourseImport onImported={courseId => {
+                loadCourses();
+                setSearchParams({ course: courseId });
+              }} />
+            )}
           </div>
           {archivedCount > 0 && (
             <div className="mb-4 inline-flex rounded-lg border border-neutral-200 p-1 text-sm" role="group" aria-label="Which courses to show">
