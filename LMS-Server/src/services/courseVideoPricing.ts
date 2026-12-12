@@ -68,7 +68,9 @@ export function setCourseVideoPrice(actorId: string, courseId: string, input: un
     if (current?.priceMinor === priceMinor && current.currency === currency) return current;
     if (priceMinor > 0 && queryOne(`SELECT 1 FROM course_video_release_requests r
       JOIN course_video_release_targets t ON t.request_id = r.id
-      WHERE r.course_id = ? AND t.classification = 'core' AND t.public_exposure = 1 LIMIT 1`, [courseId])) {
+      WHERE r.course_id = ? AND t.classification = 'core' AND t.public_exposure = 1
+      UNION ALL SELECT 1 FROM course_youtube_deliveries WHERE course_id = ? AND classification = 'core' AND public_possible = 1 LIMIT 1`,
+    [courseId, courseId])) {
       throw new AppError('Confirm that public core videos have been withdrawn before switching this course to paid access',
         409, 'COURSE_VIDEO_PUBLIC_EXPOSURE');
     }

@@ -4,6 +4,7 @@ import { AppError } from '../middleware/errorHandler.js';
 const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
 export const YOUTUBE_CALLBACK_PATH = '/api/v1/auth/youtube/callback';
 export const YOUTUBE_READ_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
+export const YOUTUBE_WRITE_SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl';
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
 const GOOGLE_REVOKE = 'https://oauth2.googleapis.com/revoke';
 const GOOGLE_AUTHORIZE = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -29,6 +30,10 @@ export function youtubeFeatureEnabled(): boolean {
   return process.env.GITHUB_COURSE_VIDEO_ENABLED === 'true' && process.env.COURSE_YOUTUBE_ENABLED === 'true';
 }
 
+export function youtubeDeliveryEnabled(): boolean {
+  return youtubeFeatureEnabled() && process.env.COURSE_YOUTUBE_DELIVERY_ENABLED === 'true';
+}
+
 export function courseYouTubeConfig(forDisconnect = false): CourseYouTubeConfig {
   if (!forDisconnect && !youtubeFeatureEnabled()) throw new AppError('YouTube linking is unavailable', 404, 'COURSE_YOUTUBE_DISABLED');
   const { COURSE_YOUTUBE_CLIENT_ID: clientId, COURSE_YOUTUBE_CLIENT_SECRET: clientSecret,
@@ -52,7 +57,8 @@ export function makeYouTubeAuthorization(config: CourseYouTubeConfig) {
   const challenge = createHash('sha256').update(verifier).digest('base64url');
   const url = new URL(GOOGLE_AUTHORIZE);
   url.search = new URLSearchParams({ client_id: config.clientId, redirect_uri: config.callbackUrl,
-    response_type: 'code', scope: YOUTUBE_READ_SCOPE, state, code_challenge: challenge, code_challenge_method: 'S256',
+    response_type: 'code', scope: youtubeDeliveryEnabled() ? [YOUTUBE_READ_SCOPE, YOUTUBE_WRITE_SCOPE].join(' ') : YOUTUBE_READ_SCOPE,
+    state, code_challenge: challenge, code_challenge_method: 'S256',
     access_type: 'offline', prompt: 'consent select_account' }).toString();
   return { state, verifier, url: url.href };
 }

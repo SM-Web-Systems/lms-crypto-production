@@ -2,15 +2,16 @@ import { Router, type NextFunction, type Response } from 'express';
 import { requirePermission } from '../middleware/rbac.js';
 import { setCourseVideoPrice } from '../services/courseVideoPricing.js';
 import { courseVideoReleaseOverview, decideCourseVideoRelease, requestCourseVideoRelease } from '../services/courseVideoRelease.js';
+import { enqueueYouTubeDelivery, youtubeDeliveries } from '../services/courseYouTubeDelivery.js';
 import type { AuthRequest } from '../types/index.js';
 
 const router = Router({ mergeParams: true });
 router.use(requirePermission('course.manage'));
 
 function endpoint(run: (req: AuthRequest) => unknown, status = 200) {
-  return (req: AuthRequest, res: Response, next: NextFunction) => {
+  return async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
-      const data = run(req);
+      const data = await run(req);
       res.status(status).set('Cache-Control', 'no-store').json({ success: true, data });
     } catch (error) { next(error); }
   };
@@ -25,5 +26,9 @@ router.post('/requests/:requestId/reject', requirePermission('course.approve'),
   endpoint(req => decideCourseVideoRelease(req.user!.userId, req.params.id, req.params.requestId, 'rejected')));
 router.post('/requests/:requestId/revoke',
   endpoint(req => decideCourseVideoRelease(req.user!.userId, req.params.id, req.params.requestId, 'revoked')));
+router.get('/requests/:requestId/youtube',
+  endpoint(req => youtubeDeliveries(req.user!.userId, req.params.id, req.params.requestId)));
+router.post('/requests/:requestId/youtube',
+  endpoint(req => enqueueYouTubeDelivery(req.user!.userId, req.params.id, req.params.requestId, req.body), 202));
 
 export default router;
