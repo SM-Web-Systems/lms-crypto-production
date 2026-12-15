@@ -13,7 +13,7 @@ import {
 const quickActions = [
   {
     to: '/student/course',
-    title: 'Course',
+    title: 'My courses',
     blurb: 'Lessons & progress',
     icon: BookOpen,
     gradient: 'from-accent-teal/15 via-white to-primary-50/80',
@@ -29,8 +29,8 @@ const quickActions = [
   },
   {
     to: '/student/submissions',
-    title: 'Submissions',
-    blurb: 'Upload work',
+    title: 'My submissions',
+    blurb: 'Submit work',
     icon: Upload,
     gradient: 'from-violet-100/70 via-white to-fuchsia-50/50',
     iconBg: 'bg-violet-500/15 text-violet-700',
@@ -53,7 +53,7 @@ const quickActions = [
   },
   {
     to: '/student/forum',
-    title: 'Forum',
+    title: 'Class discussions',
     blurb: 'Discuss & ask',
     icon: MessageCircle,
     gradient: 'from-primary-100/90 via-white to-neutral-50',
