@@ -9,6 +9,9 @@ import { useConfirmAction } from '../hooks/useConfirmAction';
 import { usePageNotice } from '../hooks/usePageNotice';
 import { Upload, FileText, CheckCircle, XCircle, Clock, Trash2, Loader2 } from 'lucide-react';
 
+const MAX_SUBMISSION_BYTES = 10 * 1024 * 1024;
+const SUPPORTED_FORMATS = 'PDF, DOC, DOCX, XLSX, PPTX, ZIP, JPEG, PNG, GIF, TXT or CSV';
+
 const StudentSubmissions: React.FC = () => {
   const { ask, dialog } = useConfirmAction();
   const { showSuccess, banner } = usePageNotice();
@@ -29,23 +32,27 @@ const StudentSubmissions: React.FC = () => {
   });
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [fileError, setFileError] = useState('');
 
   useEffect(() => {
     fetchSubmissions({view: 'own'});
   }, [fetchSubmissions]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      setFormData({ ...formData, file: e.target.files[0] });
-    }
+    const file = e.target.files?.[0] ?? null;
+    setFormData(previous => ({ ...previous, file }));
+    setSubmitError('');
+    setFileError(file && file.size > MAX_SUBMISSION_BYTES ? 'Choose a file that is 10 MB or smaller.' : '');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.file) {
-      setSubmitError('Please select a file');
+      setFileError('Choose a file to upload.');
       return;
     }
+
+    if (fileError) return;
 
     setSubmitting(true);
     setSubmitError('');
@@ -57,6 +64,7 @@ const StudentSubmissions: React.FC = () => {
         file: formData.file,
       });
       setFormData({ title: '', description: '', file: null });
+      setFileError('');
       setIsModalOpen(false);
     } catch (error) {
       setSubmitError(getErrorMessage(error, 'Could not submit your work.'));
@@ -94,14 +102,14 @@ const StudentSubmissions: React.FC = () => {
     <div>
       {banner}
       {dialog}
-      <div className="flex justify-between items-center mb-8">
+      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">My Submissions</h1>
+          <h1 className="text-3xl font-bold text-gray-900">My submissions</h1>
           <p className="text-gray-600 mt-1">Manage and track your submitted work</p>
         </div>
-        <Button variant="primary" onClick={() => setIsModalOpen(true)}>
+        <Button variant="primary" onClick={() => { setFormData(previous => ({ ...previous, file: null })); setFileError(''); setSubmitError(''); setIsModalOpen(true); }}>
           <Upload className="h-4 w-4 mr-2" />
-          New Submission
+          Submit work
         </Button>
       </div>
 
@@ -120,7 +128,7 @@ const StudentSubmissions: React.FC = () => {
             <div className="text-center py-12">
               <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
               <p className="text-gray-600 mb-2">No submissions yet</p>
-              <p className="text-sm text-gray-500">Click "New Submission" to upload your first assignment</p>
+              <p className="text-sm text-gray-500">Use Submit work to upload your first assignment.</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -170,7 +178,7 @@ const StudentSubmissions: React.FC = () => {
                           {submission.status === 'pending' && <Clock className="h-3 w-3 mr-1" />}
                           {submission.status === 'approved' && <CheckCircle className="h-3 w-3 mr-1" />}
                           {submission.status === 'rejected' && <XCircle className="h-3 w-3 mr-1" />}
-                          {submission.status.charAt(0).toUpperCase() + submission.status.slice(1)}
+                          {submission.status === 'pending' ? 'Awaiting review' : submission.status === 'approved' ? 'Approved' : 'Not approved'}
                         </span>
                         {submission.feedback && (
                           <div className="mt-1 text-xs text-gray-600">
@@ -203,7 +211,7 @@ const StudentSubmissions: React.FC = () => {
       </Card>
 
       {/* New Submission Modal */}
-      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="New Submission">
+      <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Submit work">
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input
             label="Title"
@@ -225,37 +233,25 @@ const StudentSubmissions: React.FC = () => {
           />
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Upload File *
+            <label htmlFor="submission-file" className="mb-1 block text-sm font-medium text-gray-700">
+              Upload a file
             </label>
-            <div className="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-md hover:border-primary-500 transition-colors">
-              <div className="space-y-1 text-center">
-                <Upload className="mx-auto h-12 w-12 text-gray-400" />
-                <div className="flex text-sm text-gray-600">
-                  <label className="relative cursor-pointer bg-white rounded-md font-medium text-primary-600 hover:text-primary-500">
-                    <span>Upload a file</span>
-                    <input
-                      type="file"
-                      className="sr-only"
-                      accept=".pdf,.doc,.docx,.zip,.txt"
-                      onChange={handleFileChange}
-                      required
-                    />
-                  </label>
-                  <p className="pl-1">or drag and drop</p>
-                </div>
-                <p className="text-xs text-gray-500">PDF, DOC, DOCX, ZIP, TXT up to 10MB</p>
-                {formData.file && (
-                  <p className="text-sm text-primary-600 font-medium mt-2">
-                    Selected: {formData.file.name}
-                  </p>
-                )}
-              </div>
-            </div>
+            <input
+              id="submission-file"
+              type="file"
+              className="block w-full min-w-0 rounded-md border border-neutral-300 p-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-teal"
+              accept=".pdf,.doc,.docx,.xlsx,.pptx,.zip,.jpg,.jpeg,.png,.gif,.txt,.csv"
+              aria-describedby={fileError ? "submission-file-hint submission-file-error" : "submission-file-hint"}
+              aria-invalid={Boolean(fileError)}
+              onChange={handleFileChange}
+              required
+            />
+            <p id="submission-file-hint" className="mt-1 text-xs text-gray-600">{SUPPORTED_FORMATS}, up to 10 MB.</p>
+            {fileError && <p id="submission-file-error" role="alert" className="mt-1 text-sm text-red-800">{fileError}</p>}
           </div>
 
           {submitError && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-md">
+            <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-md">
               <p className="text-sm text-red-600">{submitError}</p>
             </div>
           )}

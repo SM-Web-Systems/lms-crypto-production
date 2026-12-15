@@ -53,14 +53,14 @@ describe('A03 — workspace routes and navigation', () => {
     expect(screen.getByText('Sponsor workspace')).toBeInTheDocument();
     expect(screen.getByText('Impact Report')).toBeInTheDocument();
     expect(homeForUser(mocks.user)).toBe('/sponsor');
-    expect(screen.queryByText('My Submissions')).not.toBeInTheDocument();
+    expect(screen.queryByText('My submissions')).not.toBeInTheDocument();
   });
   it('multi-role workspace selection changes navigation without changing identity', async () => {
     mocks.user=user({workspaces:['lecturer','student'],defaultWorkspace:'lecturer',rbacRoles:['instructor','student'],permissions:['course.view','course.manage','course.submit']});
     render(<MemoryRouter initialEntries={['/lecturer']}><Layout><p>Content</p></Layout></MemoryRouter>);
     expect(screen.getByText('Course Editor')).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText('Workspace'),'student');
-    expect(screen.getByText('My Submissions')).toBeInTheDocument();
+    expect(screen.getByText('My submissions')).toBeInTheDocument();
     expect(screen.queryByText('Course Editor')).not.toBeInTheDocument();
     expect(mocks.user.id).toBe('audit-user');
   });

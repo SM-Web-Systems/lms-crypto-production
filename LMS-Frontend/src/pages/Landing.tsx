@@ -14,84 +14,7 @@ import {
 
 import { LawyeredFloatDecor } from '@/components/landing/LawyeredFloatDecor';
 
-/**
- * Course data synced from smwebsystems.com/courses (2026-08-26).
- * Source of truth: SM-Web-System-Production/sm-web-systems-website/app/courses/data.ts
- */
-const LEARNING_PATHS = [
-  {
-    name: 'Introduction to Autonomous Robotics with Arduino Hands-On',
-    level: 'Beginner',
-    format: 'Cohort-based',
-    description:
-      'Learn the foundations of autonomous robotics using Arduino through hands-on practical sessions and guided experimentation.',
-    href: 'https://smwebsystems.com/courses/introduction-to-autonomous-robotics-arduino',
-  },
-  {
-    name: 'Introduction to Electronics',
-    level: 'Beginner',
-    format: 'Self-paced',
-    description:
-      'Build foundational electronics knowledge for makers, robotics learners, and hardware-focused builders.',
-    href: 'https://smwebsystems.com/courses/introduction-to-electronics',
-  },
-  {
-    name: 'Stellar: The Vibe-Coding Crash Course',
-    level: 'Beginner to Intermediate',
-    format: 'Crash course',
-    description:
-      'A fast-track crash course for builders who want to start creating on Stellar using modern AI-assisted workflows.',
-    href: 'https://smwebsystems.com/courses/stellar-vibe-coding-crash-course',
-  },
-  {
-    name: 'Blockchain-Vibe-Coding: Stellar From Zero to dApp',
-    level: 'Intermediate',
-    format: 'Multi-module',
-    description:
-      'Go from first principles to building a full Stellar dApp with AI-assisted development, wallet integration, and production-minded workflows.',
-    href: 'https://smwebsystems.com/courses/blockchain-vibe-coding-stellar-zero-to-dapp',
-  },
-  {
-    name: 'Ethereum From Zero to Smart Contracts',
-    level: 'Beginner to Intermediate',
-    format: 'Crash course',
-    description:
-      'Learn Ethereum fundamentals and build toward smart contract development from the ground up.',
-    href: 'https://smwebsystems.com/courses/eth-crash-course',
-  },
-  {
-    name: 'Vibe Hack 101 — Learn How to Win Hackathons',
-    level: 'Beginner to Intermediate',
-    format: 'Workshop series',
-    description:
-      'Learn how to approach hackathons strategically, build quickly, collaborate effectively, and improve your chances of winning.',
-    href: 'https://smwebsystems.com/courses/vibe-hack-101',
-  },
-  {
-    name: 'Build on Stellar — Soroban Crash Course',
-    level: 'Intermediate',
-    format: 'Crash course',
-    description:
-      'Learn Soroban fundamentals and start building smart contracts in the Stellar ecosystem.',
-    href: 'https://smwebsystems.com/courses/soroban-crash-course',
-  },
-  {
-    name: 'Rust Crash Course — Programming Basics: Web3 & Smart Contract Development',
-    level: 'Beginner',
-    format: 'Crash course',
-    description:
-      'Learn Rust fundamentals through a practical course designed for future Web3 and smart contract developers.',
-    href: 'https://smwebsystems.com/courses/rust-crash-course',
-  },
-  {
-    name: 'Build on Stellar',
-    level: 'Beginner',
-    format: 'Multi-playlist',
-    description:
-      'A foundational Stellar learning track covering blockchain basics, Stellar consensus, and the core Stellar technology stack.',
-    href: 'https://smwebsystems.com/courses/build-on-stellar',
-  },
-] as const;
+import { LEARNING_PATHS, catalogueCourseSlug } from '../utils/courseCatalogue';
 
 const Landing: React.FC = () => {
   const features = [
@@ -298,6 +221,7 @@ const Landing: React.FC = () => {
           <div className="mb-10 sm:mb-12">
             <p className="lms-kicker mb-3">Topics</p>
             <h2 className="text-2xl sm:text-4xl font-bold text-neutral-900 tracking-tight">Learning paths</h2>
+            <p className="mt-3 text-neutral-600">Choose a course to see how to join.</p>
           </div>
 
           <div className="grid gap-4 sm:gap-5 md:grid-cols-2 lg:grid-cols-3">
@@ -318,14 +242,13 @@ const Landing: React.FC = () => {
                   {path.name}
                 </h3>
                 <p className="text-neutral-600 text-sm leading-relaxed flex-1 mb-5">{path.description}</p>
-                <a
-                  href={path.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center text-sm font-semibold text-accent-teal hover:text-accent-teal-hover mt-auto"
+                <Link
+                  to={'/enrol?course=' + catalogueCourseSlug(path)}
+                  aria-label={'How to join ' + path.name}
+                  className="inline-flex min-h-11 w-fit items-center text-sm font-semibold text-accent-teal hover:text-accent-teal-hover mt-auto"
                 >
-                  View course <ExternalLink className="w-3.5 h-3.5 ml-1" />
-                </a>
+                  How to join <ArrowRight className="ml-1 h-3.5 w-3.5" aria-hidden />
+                </Link>
               </div>
             ))}
           </div>
@@ -398,7 +321,7 @@ const Landing: React.FC = () => {
               rel="noopener noreferrer"
               className="text-neutral-600 hover:text-neutral-900 inline-flex items-center gap-1 font-medium"
             >
-              All courses <ExternalLink className="w-3.5 h-3.5 opacity-60" />
+              All courses on SM Web Systems <ExternalLink className="w-3.5 h-3.5 opacity-60" />
             </a>
             <span>© {new Date().getFullYear()} SM Web Systems</span>
           </div>
