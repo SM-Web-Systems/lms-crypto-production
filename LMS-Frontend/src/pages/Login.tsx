@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { Loader2, Mail, Lock, Eye, EyeOff, Wallet, ChevronDown, ChevronUp } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 import { getErrorMessage } from '../utils/apiError';
+import api from '../services/api';
+import type { ApiResponse } from '../types/api';
 
 // SSO initiate endpoint — browser is redirected here, not a fetch call
 const AMMA_LOGIN_URL = '/api/v1/auth/amma-login';
@@ -22,6 +24,15 @@ const Login: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [ssoRequired, setSsoRequired] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [githubEnabled, setGithubEnabled] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get<ApiResponse<{ enabled: boolean }>>('/auth/github/sign-in-status', { signal: controller.signal })
+      .then(response => setGithubEnabled(response.data.data?.enabled === true))
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
   // After an LMS password reset, open the email form so the filled-in address is visible.
   const [showAdminForm, setShowAdminForm] = useState(ssoErrorCode === 'link_required' || Boolean(resetState?.email));
 
@@ -92,6 +103,16 @@ const Login: React.FC = () => {
             <Wallet className="h-5 w-5" />
             Sign in with AmmaWallet
           </a>
+
+          {githubEnabled && (
+            <a href={api.getUri({ url: '/auth/github/login' })}
+              className="touch-target flex w-full items-center justify-center rounded-lg border border-neutral-300 font-semibold text-neutral-800">
+              Sign in with GitHub
+            </a>
+          )}
+          {searchParams.get('github') === 'cancelled' && (
+            <p role="status" className="text-sm text-neutral-600">GitHub sign-in was cancelled.</p>
+          )}
 
           <p className="text-center text-sm text-gray-600">
             Don&apos;t have an account?{' '}

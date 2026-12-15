@@ -49,6 +49,16 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
         return;
       }
 
+      if (payload.githubConnectionGeneration && !queryOne(
+        'SELECT 1 FROM github_course_connections WHERE user_id = ? AND generation = ?',
+        [payload.userId, payload.githubConnectionGeneration],
+      )) {
+        res.status(401).json({ success: false, error: {
+          code: ErrorCodes.UNAUTHORIZED, message: 'GitHub connection ended. Please log in again.',
+        } });
+        return;
+      }
+
       // Disabled accounts: disabling revokes every session, so this only catches a token that
       // somehow survived. Checked on every request, before anything else is allowed.
       const disable = activeDisable(payload.userId);

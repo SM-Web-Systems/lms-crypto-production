@@ -16,6 +16,7 @@ import { getErrorMessage } from '../utils/apiError';
 import type { QuizCompletion } from '../types/quiz';
 import { RoleRequestPanel } from '../components/RoleRequestPanel';
 import AmmaWalletConnection from '../components/AmmaWalletConnection';
+import GitHubCourseConnection from '../components/GitHubCourseConnection';
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -330,6 +331,9 @@ const Profile: React.FC = () => {
               </div>
 
               {!isViewingOther && <AmmaWalletConnection user={user} errorCode={searchParams.get('wallet_error')} />}
+              {!isViewingOther && user.permissions?.includes('course.create') && (
+                <GitHubCourseConnection outcome={searchParams.get('github')} />
+              )}
 
               {/* Fields */}
               {isViewingOther ? (

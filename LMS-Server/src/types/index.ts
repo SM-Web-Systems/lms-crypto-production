@@ -155,6 +155,8 @@ export interface JWTPayload {
   studentId?: string;
   /** Set on web sessions that started with AmmaWallet SSO; sign-out then also offers AmmaWallet's sign-out. */
   sso?: 'amma';
+  /** A GitHub-issued LMS session follows the specific connection that created it. */
+  githubConnectionGeneration?: string;
   // Standard JWT claim set automatically by jsonwebtoken
   iat?: number;
   exp?: number;
