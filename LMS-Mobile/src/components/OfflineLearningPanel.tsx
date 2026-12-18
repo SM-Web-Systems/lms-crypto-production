@@ -59,7 +59,9 @@ function SavedLessons({courseId}: {courseId?: string}) {
         setLoadingError(null);
         if (data.courses.length) {
           const next = Math.min(...data.courses.map(course => course.deadline)) - Date.now();
-          timer = setTimeout(() => { setView(null); load(); }, Math.max(1, Math.min(30_000, next)));
+          // Recheck the deadline at least every 30 seconds, but keep the current list on screen while it reloads:
+          // clearing it unmounted an open lesson, which stopped a saved audio or video mid-play and sent it back to the start.
+          timer = setTimeout(load, Math.max(1, Math.min(30_000, next)));
         }
       }).catch(error => {
         if (!current()) return;
@@ -69,7 +71,7 @@ function SavedLessons({courseId}: {courseId?: string}) {
     };
     load();
     const foreground = AppState.addEventListener('change', state => {
-      if (state === 'active') { setView(null); load(); }
+      if (state === 'active') load();
     });
     return () => { stopped = true; clearTimeout(timer); foreground.remove(); };
   }, [open, revision]);
