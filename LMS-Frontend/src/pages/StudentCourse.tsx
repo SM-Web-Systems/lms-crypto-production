@@ -65,10 +65,29 @@ function countDoneInCourse(course: Course, done: Set<string>): number {
   return flatItemsForCourse(course).filter((x) => done.has(x.item.id)).length;
 }
 
-function courseCardProgressPct(course: Course, userId: string | undefined): number {
+type LessonCompletion = { itemId: string; completedAt: string | null };
+
+/**
+ * Merge the server's lesson completions into the done items kept on this device. The server wins: it adds what it
+ * recorded as complete, removes what it says is not, and alone decides quizzes and assignments. Returns `prev` when
+ * nothing changed.
+ */
+function mergeServerCompletions(course: Course, prev: Set<string>, items: LessonCompletion[]): Set<string> {
+  const merged = new Set(prev);
+  for (const entry of flatItemsForCourse(course)) {
+    if (entry.item.type === 'quiz' || entry.item.type === 'assignment') merged.delete(entry.item.id);
+  }
+  for (const item of items) {
+    if (item.completedAt) merged.add(item.itemId);
+    else merged.delete(item.itemId);
+  }
+  const changed = merged.size !== prev.size || [...merged].some((id) => !prev.has(id));
+  return changed ? merged : prev;
+}
+
+function courseCardProgressPct(course: Course, done: Set<string>): number {
   const total = countCourseMaterials(course);
   if (total === 0) return 0;
-  const done = readDoneIds(userId, course.id);
   return Math.round((countDoneInCourse(course, done) / total) * 100);
 }
 
@@ -122,8 +141,31 @@ const StudentCourse: React.FC = () => {
   const qWeek = searchParams.get('week');
   const qItem = searchParams.get('item');
   const [courses, setCourses] = useState<Course[]>([]);
+  // Done items per course for the course cards. A new browser or phone has nothing saved locally, so the cards
+  // also read the server's completions; without that they showed 0% for a course the learner had finished.
+  const [cardDoneIds, setCardDoneIds] = useState<Record<string, Set<string>>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user?.id || courses.length === 0) return;
+    const userId = user.id;
+    let cancelled = false;
+    setCardDoneIds(Object.fromEntries(courses.map((c) => [c.id, readDoneIds(userId, c.id)])));
+    for (const course of courses) {
+      courseCompletionService.getLessonCompletions(course.id).then((items) => {
+        if (cancelled) return;
+        setCardDoneIds((prev) => {
+          const current = prev[course.id] ?? readDoneIds(userId, course.id);
+          const merged = mergeServerCompletions(course, current, items);
+          if (merged === current && prev[course.id]) return prev;
+          if (merged !== current) writeDoneIds(userId, course.id, merged);
+          return { ...prev, [course.id]: merged };
+        });
+      }).catch(() => undefined);
+    }
+    return () => { cancelled = true; };
+  }, [courses, user?.id]);
 
   const fetchCourses = useCallback(async () => {
     setLoading(true);
@@ -273,18 +315,11 @@ const StudentCourse: React.FC = () => {
           return same ? prev : next;
         });
         setDoneItemIds((prev) => {
-          const merged = new Set(prev);
+          if (!selectedCourse) return prev;
           // Assessments are authoritative on the server, including old locally checked items.
-          for (const entry of flatPath) {
-            if (entry.item.type === 'quiz' || entry.item.type === 'assignment') merged.delete(entry.item.id);
-          }
-          for (const item of items) {
-            if (item.completedAt) merged.add(item.itemId);
-            else merged.delete(item.itemId);
-          }
-          const changed = merged.size !== prev.size || [...merged].some((id) => !prev.has(id));
-          if (changed) writeDoneIds(user.id, selectedCourseId, merged);
-          return changed ? merged : prev;
+          const merged = mergeServerCompletions(selectedCourse, prev, items);
+          if (merged !== prev) writeDoneIds(user.id, selectedCourseId, merged);
+          return merged;
         });
         setItemProgressMap((prev) => {
           const next: Record<string, { positionSeconds: number; progressPercent: number }> = { ...prev };
@@ -307,7 +342,7 @@ const StudentCourse: React.FC = () => {
     const interval = setInterval(sync, 30_000);
 
     return () => { cancelled = true; clearInterval(interval); };
-  }, [selectedCourseId, user?.id, flatPath]);
+  }, [selectedCourseId, user?.id, selectedCourse]);
 
   useEffect(() => {
     if (!selectedCourse?.id || !selectedWeekId) return;
@@ -599,11 +634,12 @@ const StudentCourse: React.FC = () => {
         {courses.map((c, index) => {
           const accent = COURSE_CARD_ACCENTS[index % COURSE_CARD_ACCENTS.length];
           const weeks = getCourseWeeks(c);
-          const pct = courseCardProgressPct(c, user?.id);
+          const cardDone = c.id === selectedCourseId ? doneItemIds : cardDoneIds[c.id] ?? readDoneIds(user?.id, c.id);
+          const pct = courseCardProgressPct(c, cardDone);
           const materials = countCourseMaterials(c);
           const selected = Boolean(selectedCourseId && c.id === selectedCourseId);
           const lastW = readLastWeekForCourse(user?.id, c.id);
-          const doneForCard = countDoneInCourse(c, readDoneIds(user?.id, c.id));
+          const doneForCard = countDoneInCourse(c, cardDone);
           const weekIdx = lastW ? weeks.findIndex((w) => w.id === lastW) : -1;
           const weekLabel =
             weeks.length === 0
