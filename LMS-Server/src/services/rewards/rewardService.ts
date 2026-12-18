@@ -1187,8 +1187,21 @@ function lookupUserEmail(userId: string): string {
   return row?.email ?? '';
 }
 
+// The rewards row has one timestamp per milestone state. Record the first time the reward reaches each one.
+const REWARD_STATE_TIMESTAMP: Partial<Record<RewardState, string>> = {
+  funded: 'funded_at', active: 'activated_at', eligible_pending_approval: 'eligible_at', eligible_auto_release: 'eligible_at',
+  approved: 'approved_at',
+  released: 'released_at', cancelled: 'cancelled_at', refunded: 'refunded_at',
+};
+
 function updateRewardStatus(rewardId: string, status: RewardState): void {
-  db.prepare('UPDATE rewards SET status = ? WHERE id = ?').run(status, rewardId);
+  const column = REWARD_STATE_TIMESTAMP[status];
+  if (column) {
+    db.prepare(`UPDATE rewards SET status = ?, ${column} = COALESCE(${column}, datetime('now')), updated_at = datetime('now') WHERE id = ?`)
+      .run(status, rewardId);
+  } else {
+    db.prepare(`UPDATE rewards SET status = ?, updated_at = datetime('now') WHERE id = ?`).run(status, rewardId);
+  }
 }
 
 function updateRewardAggregateStatus(rewardId: string): void {
