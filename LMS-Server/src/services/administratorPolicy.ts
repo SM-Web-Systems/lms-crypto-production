@@ -20,3 +20,8 @@ export function getCurrentAdminTier(userId: string): AdminTier | null {
 export function isAdminTier(req: AuthRequest): boolean {
   return !!req.user && getCurrentAdminTier(req.user.userId) !== null;
 }
+
+export function isPlatformBillingAdmin(req: AuthRequest): boolean {
+  const tier = req.user && getCurrentAdminTier(req.user.userId);
+  return tier === 'admin-2' || tier === 'super-admin';
+}

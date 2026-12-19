@@ -7,6 +7,9 @@ export const workspacePaths: Record<Workspace, string> = {
 export function hasCapability(user: User | null | undefined, permission: string): boolean {
   return user?.permissions?.includes(permission) ?? false;
 }
+export function canManagePlatformBilling(user: User | null | undefined, permission: string): boolean {
+  return (user?.adminTier === 'admin-2' || user?.adminTier === 'super-admin') && hasCapability(user, permission);
+}
 export function availableWorkspaces(user: User | null | undefined): Workspace[] {
   return (user?.workspaces ?? []).filter(w => Object.prototype.hasOwnProperty.call(workspacePaths, w));
 }
@@ -42,6 +45,7 @@ export function rememberWorkspace(workspace: Workspace): void {
   try { sessionStorage.setItem(LAST_WORKSPACE_KEY, workspace); } catch { /* storage unavailable */ }
 }
 const requirements: Record<string, string[]> = {
+  '/admin/help/articles': ['support.manage'],
   '/admin/students': ['user.manage'], '/admin/submissions': ['course.grade'],
   '/admin/documents': ['document.manage'], '/admin/course': ['course.manage'],
   '/admin/quizzes': ['quiz.manage'], '/admin/certificates': ['certificate.approve'],
@@ -56,6 +60,12 @@ const requirements: Record<string, string[]> = {
 };
 export function canAccessPath(user: User | null | undefined, pathname: string): boolean {
   if (!user) return false;
+  if (pathname === '/support/new') return hasCapability(user, 'support.create');
+  if (pathname === '/support/tickets' || pathname.startsWith('/support/tickets/')) return hasCapability(user, 'support.view_own');
+  if (pathname === '/support/queue' || pathname.startsWith('/support/queue/')) {
+    return ['support.course_queue', 'support.system_queue', 'support.billing_queue', 'support.manage']
+      .some(permission => hasCapability(user, permission));
+  }
   const workspaces = availableWorkspaces(user);
   const routeWorkspace = (Object.keys(workspacePaths) as Workspace[]).find(w => pathname === workspacePaths[w] || pathname.startsWith(workspacePaths[w] + '/'));
   if (routeWorkspace && !workspaces.includes(routeWorkspace)

@@ -272,15 +272,12 @@ describe('W07-BE: Auth and permission gates', () => {
 
 describe('W07-BE: Cohort scope permission matrix', () => {
   it('W7-BE-8a: sponsor with billing.view_all+cohort.view_own sees cohort member payments', async () => {
-    // admin role has billing.view_all; sponsor role + admin role together
     const userId = uuidv4();
     const email = `w07-cohort-${userId.slice(0, 8)}@test.com`;
     db.prepare(
       "INSERT INTO users (id, name, email, password_hash, role) VALUES (?, 'Cohort Sponsor', ?, '$2a$10$test', 'student')"
     ).run(userId, email);
     db.prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)').run(userId, 'role_sponsor');
-    // Give billing.view_all via admin role (admin has all billing permissions)
-    db.prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)').run(userId, 'role_admin');
     const token = makeToken({ userId, email, role: 'student' });
 
     const courseId = createCourse();
@@ -308,7 +305,6 @@ describe('W07-BE: Cohort scope permission matrix', () => {
       "INSERT INTO users (id, name, email, password_hash, role) VALUES (?, 'Cohort Sponsor 2', ?, '$2a$10$test', 'student')"
     ).run(userId, email);
     db.prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)').run(userId, 'role_sponsor');
-    db.prepare('INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)').run(userId, 'role_admin');
     const token = makeToken({ userId, email, role: 'student' });
 
     const courseA = createCourse();

@@ -11,9 +11,13 @@ import { parentInvitationTables } from './parentInvitationSchema.js';
 import { emailInvitationTables } from './emailInvitationSchema.js';
 import { roleRequestTables } from './roleRequestSchema.js';
 import { ammaWalletLinkTables } from './ammaWalletLinkSchema.js';
+import { supportTicketTables } from './supportTicketSchema.js';
+import { supportDeliveryTables } from './supportDeliverySchema.js';
+import { supportTelemetryTables } from './supportTelemetrySchema.js';
 import { courseContentTables } from './courseContentSchema.js';
 import { pendingCourseCodeTables } from './pendingCourseCodeSchema.js';
-const additiveSchemaTables = [...fundingSchemaTables, ...pushSchemaTables, ...webPushSchemaTables, ...offlineLearningSchemaTables, ...paystackPaymentTables, ...rewardClaimTables, ...ammaActivationTables, ...classInvitationTables, ...cohortInvitationTables, ...parentInvitationTables, ...emailInvitationTables, ...roleRequestTables, ...ammaWalletLinkTables, ...courseContentTables, ...pendingCourseCodeTables];
+import { helpCenterTables } from './helpCenterSchema.js';
+const additiveSchemaTables = [...fundingSchemaTables, ...pushSchemaTables, ...webPushSchemaTables, ...offlineLearningSchemaTables, ...paystackPaymentTables, ...rewardClaimTables, ...ammaActivationTables, ...classInvitationTables, ...cohortInvitationTables, ...parentInvitationTables, ...emailInvitationTables, ...roleRequestTables, ...ammaWalletLinkTables, ...courseContentTables, ...pendingCourseCodeTables, ...helpCenterTables];
 import Database, { type Database as SqliteDatabase } from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,6 +29,8 @@ import { detectSchemaVersion } from '../scripts/migrateRewardTxnCheck.js';
 // Neither server arguments nor an environment flag authorize initialization.
 let initializeNew = false;
 export function requestNewDatabaseInitialization(): void { initializeNew = true; }
+
+additiveSchemaTables.push(...supportTicketTables, ...supportDeliveryTables, ...supportTelemetryTables);
 
 const canonicalSql = fs.readFileSync(fileURLToPath(new URL('../../database/schema.sql', import.meta.url)), 'utf8');
 const required = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../database/required-schema.json', import.meta.url)), 'utf8')) as { tables: Record<string, string[]>; indexes: string[]; keys: Record<string, { primary: string[]; unique: string[][]; foreign: string[][] }> };
@@ -99,7 +105,9 @@ export function validateDatabase(db: SqliteDatabase, afterMigrations = false, fo
     if (additiveSchemaTables.includes(table.name)) {
       const actual = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").get(table.name) as {sql:string} | undefined;
       const normalize = (sql: string) => sql.replace(/\s+/g, ' ').trim();
-      const feature = fundingSchemaTables.includes(table.name) ? 'funding'
+      const feature = supportDeliveryTables.includes(table.name) ? 'support notifications'
+        : supportTicketTables.includes(table.name) ? 'support tickets'
+        : fundingSchemaTables.includes(table.name) ? 'funding'
         : pushSchemaTables.includes(table.name) ? 'push'
         : webPushSchemaTables.includes(table.name) ? 'web push'
         : paystackPaymentTables.includes(table.name) ? 'card payments'
@@ -112,7 +120,8 @@ export function validateDatabase(db: SqliteDatabase, afterMigrations = false, fo
         : roleRequestTables.includes(table.name) ? 'role requests'
         : ammaWalletLinkTables.includes(table.name) ? 'Amma-held wallets'
         : courseContentTables.includes(table.name) ? 'course content'
-        : pendingCourseCodeTables.includes(table.name) ? 'pending course access' : 'offline learning';
+        : pendingCourseCodeTables.includes(table.name) ? 'pending course access'
+        : helpCenterTables.includes(table.name) ? 'Help Centre' : 'offline learning';
       if (!actual || normalize(actual.sql) !== normalize(table.ddl)) refuse(`changed ${feature} schema (${table.name})`);
     }
     const columns = db.pragma(`table_info("${table.name}")`) as { name: string }[];

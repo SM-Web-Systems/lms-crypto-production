@@ -157,6 +157,7 @@ describe('AUTH-04: Cross-Module Sponsor Authorization', () => {
 
     // Admin
     adminUser = seedUser('admin', 'adm');
+    db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(adminUser.userId, 'role_admin2');
     adminToken = makeToken({ userId: adminUser.userId, email: adminUser.email, role: 'admin' });
 
     // Courses

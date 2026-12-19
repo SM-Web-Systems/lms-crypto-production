@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { catalogueCourse, catalogueCourseSlug } from '../utils/courseCatalogue';
+import { CourseInvitationCard } from '../components/dashboard/CourseInvitationCard';
 import { useAuth } from '../context/useAuth';
 import { useData } from '../context/DataContext';
 import { Button } from '../components/Button';
@@ -9,8 +11,6 @@ import { courseCompletionService } from '../services/courseCompletionService';
 import type { QuizCompletion } from '../types/quiz';
 import type { CourseProgress, NftApplication } from '../types/api';
 import type { Course } from '../types/course';
-import { Trophy, Zap, Target, Sparkles } from 'lucide-react';
-import { DashboardPageSkeleton } from '../components/PageSkeletons';
 import { AnnouncementsPanel } from '../components/AnnouncementsPanel';
 import StudentWalletStatusCard from '../components/StudentWalletStatusCard';
 import QuickActionsGrid from '../components/dashboard/QuickActionsGrid';
@@ -42,6 +42,7 @@ const StudentDashboardContent: React.FC = () => {
   // Course data — needed by cert eligibility + checklist (D1: orchestrator owns fetch)
   const [courses, setCourses] = useState<Course[]>([]);
   const [coursesLoading, setCoursesLoading] = useState(true);
+  const [learningLoading, setLearningLoading] = useState(true);
   // W09-R3: track course load failure so cert section and checklist don't silently hide.
   const [coursesError, setCoursesError] = useState<string | null>(null);
   const [coursesRetryCount, setCoursesRetryCount] = useState(0);
@@ -90,54 +91,50 @@ const StudentDashboardContent: React.FC = () => {
   // Load enrolled courses + progress + existing application status
   useEffect(() => {
     if (!user) {
+      setLearningLoading(false);
       setCoursesLoading(false);
       return;
     }
     let cancelled = false;
     setCoursesError(null);
     setCoursesLoading(true);
+    setLearningLoading(true);
     courseService.fetchCourses({access: 'enrolled'}).then(async (list) => {
       if (cancelled) return;
       setCourses(list);
-      const results = await Promise.all(
-        list.map(async (c) => {
-          const [prog, apps] = await Promise.all([
-            // W09-R3: track which course progress loads fail; sentinel { error: true }
-            // distinguishes a genuine null progress from a failed load.
-            courseCompletionService.getCourseProgress(c.id).then(
-              (p) => ({ ok: true as const, value: p }),
-              () => ({ ok: false as const, value: null }),
-            ),
-            // W09-R4: track application fetch failures separately from a confirmed empty result.
-            // A caught failure must not silently masquerade as "no application".
-            courseCompletionService.getCourseApplications(c.id, 'own').then(
-              (apps) => ({ ok: true as const, value: apps }),
-              () => ({ ok: false as const, value: null }),
-            ),
-          ]);
-          return { id: c.id, prog, apps };
-        })
-      );
-      if (!cancelled) {
-        const newProg: Record<string, CourseProgress> = {};
-        const newApps: Record<string, NftApplication | null> = {};
-        const newErrorIds = new Set<string>();
-        const newAppErrorIds = new Set<string>();
-        for (const { id, prog, apps } of results) {
-          if (prog.ok && prog.value) {
-            newProg[id] = prog.value;
-          } else if (!prog.ok) {
-            newErrorIds.add(id);
-          }
-          if (apps.ok) {
-            newApps[id] = apps.value.length > 0 ? apps.value[0] : null;
-          } else {
-            // W09-R4: don't store a null entry — leave appStatusMap without this key
-            // so appErrorIds.has(id) is the authoritative "status unknown" signal.
-            newAppErrorIds.add(id);
-          }
+      const progress = Promise.all(list.map(async ({ id }) => {
+        try {
+          return { id, value: await courseCompletionService.getCourseProgress(id) };
+        } catch {
+          return { id, failed: true };
         }
-        setProgressMap(newProg);
+      })).then(results => {
+        if (cancelled) return;
+        const newProgress: Record<string, CourseProgress> = {};
+        const failedIds = new Set<string>();
+        for (const { id, value, failed } of results) {
+          if (value) newProgress[id] = value;
+          if (failed) failedIds.add(id);
+        }
+        setProgressMap(newProgress);
+        setProgressErrorIds(failedIds);
+        setLearningLoading(false);
+      });
+      const applications = Promise.all(list.map(async ({ id }) => {
+        try {
+          const apps = await courseCompletionService.getCourseApplications(id, 'own');
+          return { id, value: apps[0] ?? null };
+        } catch {
+          return { id, failed: true };
+        }
+      })).then(results => {
+        if (cancelled) return;
+        const newApps: Record<string, NftApplication | null> = {};
+        const newAppErrorIds = new Set<string>();
+        for (const { id, value, failed } of results) {
+          if (failed) newAppErrorIds.add(id);
+          else newApps[id] = value ?? null;
+        }
         // W09-R7: use a functional update instead of a full replace so that a
         // committed mutation result (handleAppStatusChange) or 409 re-fetch that
         // resolved before a same-user auth-refresh-triggered courses-effect fetch
@@ -153,12 +150,15 @@ const StudentDashboardContent: React.FC = () => {
           }
           return merged;
         });
-        setProgressErrorIds(newErrorIds);
         setAppErrorIds(newAppErrorIds);
-      }
+      });
+      await Promise.all([progress, applications]);
     }).catch((err) => {
       // W09-R3: surface course load failure instead of silently swallowing it.
-      if (!cancelled) setCoursesError(getErrorMessage(err, 'Could not load courses.'));
+      if (!cancelled) {
+        setCoursesError(getErrorMessage(err, 'Could not load courses.'));
+        setLearningLoading(false);
+      }
     }).finally(() => {
       if (!cancelled) setCoursesLoading(false);
     });
@@ -245,29 +245,6 @@ const StudentDashboardContent: React.FC = () => {
 
   const quizPassed = useMemo(() => (quizCompletions ?? []).filter((c) => c.passed).length, [quizCompletions]);
 
-  const engagementHint = useMemo(() => {
-    const pendingCount = submissions.filter((s) => s.status === 'pending').length;
-    const approvedCount = submissions.filter((s) => s.status === 'approved').length;
-    const pickDailyLine = (): string => {
-      const d = new Date();
-      const lines = [
-        "Small steps today add up to big wins tomorrow.",
-        "Curiosity is your superpower — keep exploring the course.",
-        "You've got this. Open a lesson and make a little progress.",
-        "Learning is a sport: show up, practice, celebrate the reps.",
-        "Stuck on something? The forum and messages are your teammates.",
-        "Progress beats perfection. One submission, one quiz, one win.",
-        "Your future self will thank you for what you do today.",
-      ];
-      return lines[(d.getDate() + d.getMonth() * 31) % lines.length];
-    };
-    if (approvedCount >= 3) return { text: "You're on a roll — keep shipping great work!", icon: Trophy };
-    if (quizPassed >= 2) return { text: 'Nice quiz streak — knowledge unlocked!', icon: Trophy };
-    if (pendingCount > 0) return { text: 'Something you sent is in review — check back soon.', icon: Zap };
-    if (submissions.length === 0) return { text: 'Ready when you are: upload your first submission anytime.', icon: Target };
-    return { text: pickDailyLine(), icon: Sparkles };
-  }, [submissions, quizPassed]);
-
   const handleAppStatusChange = (courseId: string, app: NftApplication) => {
     setAppStatusMap((m) => ({ ...m, [courseId]: app }));
   };
@@ -282,26 +259,30 @@ const StudentDashboardContent: React.FC = () => {
     );
   }
 
-  if (submissionsLoading) {
-    return <DashboardPageSkeleton variant="student" />;
-  }
-
-  if (submissionsError) {
-    return (
-      <div className="rounded-xl border border-red-200/90 bg-red-50 px-4 py-4 text-red-900 shadow-sm">
-        <p className="font-medium">Couldn't load your dashboard</p>
-        <p className="text-sm mt-1 text-red-800/90">{submissionsError}</p>
-        <Button variant="outline" className="mt-3 border-red-200" onClick={() => fetchSubmissions({view: 'own'})}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
+  const params = new URLSearchParams(location.search);
+  const invite = params.get('invite');
+  const catalogue = catalogueCourse(params.get('catalogue'));
 
   return (
     <div className="pb-10 space-y-8">
-      {/* A teacher's invitation is waiting for the learner's answer; shown where they will see it. */}
-      <InvitationRequests />
+      {invite && user && <CourseInvitationCard key={invite} token={invite} email={user.email} />}
+      <InvitationRequests>
+        {catalogue && (
+          <p className="rounded-lg border border-neutral-200 p-4 text-sm text-neutral-700">
+            Looking for <strong>{catalogue.name}</strong>? Check My courses if you’ve already joined, or return to <Link to={'/enrol?course=' + catalogueCourseSlug(catalogue)} className="font-semibold text-accent-teal underline">course enrolment</Link>.
+          </p>
+        )}
+        <DashboardHero userId={user?.id} userName={user?.name ?? 'there'} courses={courses}
+          progress={progressMap} loading={learningLoading} error={coursesError} onRetry={retryLoadCourses} />
+        {submissionsLoading ? <p role="status" className="text-neutral-600">Loading recent submissions…</p>
+          : submissionsError ? (
+            <div className="rounded-lg border border-red-200 p-4">
+              <p role="alert" className="text-red-800">We couldn’t load your recent submissions.</p>
+              <Button type="button" variant="outline" className="mt-2" onClick={() => fetchSubmissions({view: 'own'})}>Try again</Button>
+            </div>
+          ) : <RecentSubmissionsCard submissions={submissions} />}
+        <AnnouncementsPanel isAdmin={false} />
+      </InvitationRequests>
       {/* A course of mine that was suspended is hidden from my list; say so, and name its newer version. */}
       <SuspendedCoursesNote />
       {user && <StudentWalletStatusCard user={user} />}
@@ -343,8 +324,6 @@ const StudentDashboardContent: React.FC = () => {
         />
       )}
 
-      <DashboardHero userName={user?.name ?? 'there'} engagementHint={engagementHint} />
-
       <QuickActionsGrid />
 
       <NftBadgesSection walletAddress={user?.walletAddress} />
@@ -372,10 +351,6 @@ const StudentDashboardContent: React.FC = () => {
         quizCompletionsError={quizCompletionsError}
         onRetryLoadQuizCompletions={retryLoadQuizCompletions}
       />
-
-      <AnnouncementsPanel isAdmin={false} />
-
-      <RecentSubmissionsCard submissions={submissions} />
     </div>
   );
 };

@@ -18,6 +18,7 @@ export const CONFIGURABLE_TYPES = [
   'reward_released', 'reward_eligible', 'reward_refunded',
   'reward_expired', 'reward_cancelled', 'refund_blocked',
   'reward_funded', 'reward_declined',
+  'support_ticket',
 ] as const;
 
 export function createNotification(params: {
@@ -27,19 +28,21 @@ export function createNotification(params: {
   body: string;
   link?: string;
   force?: boolean;
-}): void {
+}): string | null {
   if (!params.force) {
     const pref = queryOne<{ enabled: number }>(
       'SELECT enabled FROM notification_preferences WHERE user_id = ? AND type = ?',
       [params.userId, params.type]
     );
-    if (pref && pref.enabled === 0) return;
+    if (pref && pref.enabled === 0) return null;
   }
+  const id = uuidv4();
   execute(
     `INSERT INTO notifications (id, user_id, type, title, body, link)
      VALUES (?, ?, ?, ?, ?, ?)`,
-    [uuidv4(), params.userId, params.type, params.title, params.body, params.link ?? null]
+    [id, params.userId, params.type, params.title, params.body, params.link ?? null]
   );
+  return id;
 }
 
 export function createBroadcast(params: {

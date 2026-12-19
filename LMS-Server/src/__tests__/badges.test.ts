@@ -99,6 +99,7 @@ describe('Phase 11 C2 — Freemium Certificate Tiers', () => {
   // TIER-B2: PUT pricing with tiersEnabled updates tier config
   it('TIER-B2 — PUT pricing sets tiersEnabled', async () => {
     const adminId = seedUser('admin', 'b2-admin');
+    db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(adminId, 'role_admin2');
     const courseId = seedCourse('Tier Course B2', 'TIER-B2');
     const token = makeToken({ userId: adminId, email: 'tier-b2-admin@test.com', role: 'admin' });
 

@@ -9,7 +9,7 @@ import { cohortService } from '../services/cohortService';
 import { sponsorService, type ImpactReport, type DateRange } from '../services/sponsorService';
 import { SponsorBillingPanel } from '../components/SponsorBillingPanel';
 import { useAuth } from '../context/useAuth';
-import { hasCapability } from '../utils/authorization';
+import { canManagePlatformBilling, hasCapability } from '../utils/authorization';
 import { useGeneration } from '../hooks/useGeneration';
 import { getErrorMessage } from '../utils/apiError';
 import {
@@ -437,6 +437,7 @@ const SponsorDashboard: React.FC = () => {
     navigate = useNavigate();
   const { user } = useAuth();
   const adminMode = location.pathname.startsWith('/admin/sponsor');
+  const canReadSpending = !adminMode || canManagePlatformBilling(user, 'billing.view_all');
   const base = adminMode ? '/admin/sponsor' : '/sponsor';
   const TAB_ORDER = useMemo(() => {
     const capabilities: Record<TabId, string> = {
@@ -484,7 +485,7 @@ const SponsorDashboard: React.FC = () => {
     [adminMode],
   );
   const courseResource = useResource(coursesLoader, activeTab === 'overview');
-  const reportResource = useResource(reportLoader, activeTab === 'cohorts');
+  const reportResource = useResource(reportLoader, canReadSpending && activeTab === 'cohorts');
   const cohortResource = useResource(cohortLoader, activeTab === 'rewards');
   const optionResource = useResource(optionsLoader, activeTab === 'cohorts');
   const courses = courseResource.data ?? [],
@@ -498,11 +499,11 @@ const SponsorDashboard: React.FC = () => {
     setRefreshTick((n) => n + 1);
     if (activeTab === 'overview') void loadCourses();
     if (activeTab === 'cohorts') {
-      void loadReport();
+      if (canReadSpending) void loadReport();
       void loadOptions();
     }
     if (activeTab === 'rewards') void loadCohorts();
-  }, [activeTab, loadCourses, loadReport, loadOptions, loadCohorts]);
+  }, [activeTab, canReadSpending, loadCourses, loadReport, loadOptions, loadCohorts]);
   const tabRefs = useRef<Record<TabId, HTMLButtonElement | null>>({
     overview: null,
     cohorts: null,
@@ -763,10 +764,10 @@ const SponsorDashboard: React.FC = () => {
         <div role="tabpanel" id="tabpanel-cohorts" aria-labelledby="tab-cohorts" tabIndex={0}>
           <div className="space-y-4">
             {reportResource.loading && <p role="status">Loading spending report…</p>}
-            {reportResource.error && (
+            {canReadSpending && reportResource.error && (
               <ResourceError message={reportResource.error} retry={reportResource.load} />
             )}
-            {spendingReport && (
+            {canReadSpending && spendingReport && (
               <div className="grid grid-cols-2 gap-3 mb-4" data-testid="spending-summary">
                 <Card className="shadow-sm">
                   <CardContent className="p-4 flex items-center gap-3">
@@ -803,6 +804,8 @@ const SponsorDashboard: React.FC = () => {
               courseOptionsLoading={optionResource.loading}
               courseOptionsError={!!optionResource.error}
               ownerOnly={!adminMode}
+              currentUserId={user?.id}
+              canRequestPlatformPayment={canManagePlatformBilling(user, 'billing.confirm')}
               refreshTick={refreshTick}
               onChanged={load}
             />

@@ -141,10 +141,11 @@ interface CohortDetailProps {
   selectedTier: CertificateTier;
   cohortStatus: string;
   allowRosterInvites: boolean;
+  canRequestPayment: boolean;
   onRefresh: () => void;
 }
 
-const CohortDetail: React.FC<CohortDetailProps> = ({ cohortId, selectedTier, cohortStatus, allowRosterInvites, onRefresh }) => {
+const CohortDetail: React.FC<CohortDetailProps> = ({ cohortId, selectedTier, cohortStatus, allowRosterInvites, canRequestPayment, onRefresh }) => {
   const [members, setMembers] = useState<CohortMemberDetail[]>([]);
   const [completionStats, setCompletionStats] = useState<CohortCompletionStats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -364,7 +365,7 @@ const CohortDetail: React.FC<CohortDetailProps> = ({ cohortId, selectedTier, coh
           {actionLoading === 'apply' ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Play className="w-3 h-3 mr-1" />}
           Apply for All
         </Button>
-        {selectedTier === 'paid' && (
+        {canRequestPayment && selectedTier === 'paid' && (
           <Button size="sm" variant="outline" onClick={handleBulkPay} disabled={actionLoading !== null || confirming}>
             {actionLoading === 'pay' ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <CreditCard className="w-3 h-3 mr-1" />}
             Create Payment
@@ -509,11 +510,13 @@ const CohortDetail: React.FC<CohortDetailProps> = ({ cohortId, selectedTier, coh
 // ─── Main CohortManagement ──────────────────────────────────────────────────
 
 interface CohortManagementProps {
+  currentUserId?: string;
+  canRequestPlatformPayment?: boolean;
   ownerOnly?:boolean;refreshTick?:number;onChanged?:()=>void;courseOptionsLoading?:boolean;courseOptionsError?:boolean;
   courses: { id: string; title: string; tiersEnabled: string }[];
 }
 
-export const CohortManagement: React.FC<CohortManagementProps> = ({ courses, ownerOnly=false, refreshTick=0, onChanged, courseOptionsLoading=false, courseOptionsError=false }) => {
+export const CohortManagement: React.FC<CohortManagementProps> = ({ courses, ownerOnly=false, currentUserId, canRequestPlatformPayment=false, refreshTick=0, onChanged, courseOptionsLoading=false, courseOptionsError=false }) => {
   const generation = useGeneration();
   const [cohorts, setCohorts] = useState<SponsorCohortSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -590,7 +593,14 @@ export const CohortManagement: React.FC<CohortManagementProps> = ({ courses, own
                   </tr>
                   {expanded === c.cohortId && (
                     <tr><td colSpan={8}>
-                      <CohortDetail cohortId={c.cohortId} selectedTier={c.selectedTier} cohortStatus={c.status} allowRosterInvites={!ownerOnly} onRefresh={() => { load(); onChanged?.(); }} />
+                      <CohortDetail
+                        cohortId={c.cohortId}
+                        selectedTier={c.selectedTier}
+                        cohortStatus={c.status}
+                        allowRosterInvites={!ownerOnly}
+                        canRequestPayment={ownerOnly || canRequestPlatformPayment || (!!currentUserId && c.sponsorUserId === currentUserId)}
+                        onRefresh={() => { load(); onChanged?.(); }}
+                      />
                     </td></tr>
                   )}
                 </React.Fragment>

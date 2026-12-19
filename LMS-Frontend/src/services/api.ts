@@ -49,6 +49,13 @@ export async function getAuthToken(): Promise<string | null> {
 }
 
 type MarkedConfig = { sessionMarker?: string | null };
+let latestError: { id: string; marker: string; at: number } | undefined;
+
+export async function lastApiErrorId(): Promise<string | undefined> {
+  const error = latestError;
+  const marker = await getAuthToken();
+  return error && error.marker === marker && Date.now() - error.at < 5 * 60 * 1000 ? error.id : undefined;
+}
 
 api.interceptors.request.use(async (config) => {
   // Let the runtime set multipart boundary; default JSON Content-Type breaks FormData uploads
@@ -69,6 +76,11 @@ api.interceptors.response.use(
     const status = error.response?.status;
     const marker = (error.config as (typeof error.config & MarkedConfig) | undefined)?.sessionMarker;
     const explicitBearer = typeof error.config?.headers?.Authorization === 'string';
+    const responseData = error.response?.data as { error?: { requestId?: unknown } } | undefined;
+    const errorId: unknown = responseData?.error?.requestId ?? error.response?.headers?.['x-request-id'];
+    if (marker && !explicitBearer && status && status >= 500 && typeof errorId === 'string' && /^[a-z0-9_:-]{1,80}$/i.test(errorId)) {
+      latestError = { id: errorId, marker, at: Date.now() };
+    }
     const publicAuth = /\/auth\/(login|register|forgot-password|reset-password|session)(?:\?|$)/.test(reqUrl);
     if (status === 401 && !publicAuth && !explicitBearer && marker) {
       unauthorizedListeners.forEach(listener=>listener(marker));

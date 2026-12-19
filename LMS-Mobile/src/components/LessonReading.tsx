@@ -21,7 +21,9 @@ table{border-collapse:collapse;display:block;overflow-x:auto}th,td{border:1px so
  * WebView with JavaScript off and a CSP that allows no scripts or network fetches except images;
  * links open in the system browser instead of inside the lesson.
  */
-export function LessonReading({ content, height = 420 }: { content: string; height?: number }) {
+export function LessonReading({ content, height = 420,
+  errorMessage = 'This reading could not be shown. Pull down to refresh the course and try again.',
+}: { content: string; height?: number; errorMessage?: string }) {
   const [error, setError] = useState(false);
   if (!isHtmlContent(content) || Platform.OS === 'web') {
     return <Text className="text-base text-neutral-900">{isHtmlContent(content) ? content.replace(/<[^>]*>/g, ' ').replace(/[<>]/g, '') : content}</Text>;
@@ -39,6 +41,6 @@ export function LessonReading({ content, height = 420 }: { content: string; heig
         return false;
       }}
     />
-    {error ? <Text accessibilityRole="alert">This reading could not be shown. Pull down to refresh the course and try again.</Text> : null}
+    {error ? <Text accessibilityRole="alert">{errorMessage}</Text> : null}
   </View>;
 }

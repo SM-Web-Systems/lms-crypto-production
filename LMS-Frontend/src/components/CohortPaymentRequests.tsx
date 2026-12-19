@@ -4,7 +4,7 @@ import { Card, CardContent, CardTitle } from './Card';
 import { Button } from './Button';
 import { useConfirmAction } from '../hooks/useConfirmAction';
 import { useAuth } from '../context/useAuth';
-import { hasCapability } from '../utils/authorization';
+import { canManagePlatformBilling } from '../utils/authorization';
 import { getErrorMessage } from '../utils/apiError';
 import { cohortPaymentService, type CohortPaymentRequest } from '../services/cohortPaymentService';
 
@@ -25,7 +25,7 @@ const sponsorOf = (r: CohortPaymentRequest) => r.sponsorName || r.sponsorEmail |
  */
 export function CohortPaymentRequests() {
   const { user } = useAuth();
-  const allowed = hasCapability(user, 'billing.confirm');
+  const allowed = canManagePlatformBilling(user, 'billing.confirm');
   const [requests, setRequests] = useState<CohortPaymentRequest[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);

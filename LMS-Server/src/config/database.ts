@@ -16,6 +16,10 @@ import { roleRequestSchema } from './roleRequestSchema.js';
 import { ammaWalletLinkSchema } from './ammaWalletLinkSchema.js';
 import { pendingCourseCodeSchema } from './pendingCourseCodeSchema.js';
 import { pushSchema } from './pushSchema.js';
+import { helpCenterSchema } from './helpCenterSchema.js';
+import { supportTicketSchema } from './supportTicketSchema.js';
+import { supportDeliverySchema } from './supportDeliverySchema.js';
+import { supportTelemetrySchema } from './supportTelemetrySchema.js';
 import { webPushSchema } from './webPushSchema.js';
 import { offlineLearningSchema } from './offlineLearningSchema.js';
 import { courseContentSchema } from './courseContentSchema.js';
@@ -776,6 +780,10 @@ db.exec(`
      VALUES (?, ?, ?, ?, ?, ?, ?, 1, datetime('now'), datetime('now'))`
   );
   const seeds: Array<[string, string, string, string, string, string]> = [
+    ['support-ticket-update', 'admin', 'Support ticket update', 'Support ticket update',
+      '<p>{{message}}</p><p><a href="{{ticketUrl}}">Open the LMS Help Centre</a></p>', '["message","ticketUrl"]'],
+    ['support-ticket-resolved', 'admin', 'Support ticket resolved', 'Support ticket resolved',
+      '<p>{{message}}</p><p><a href="{{ticketUrl}}">Rate your support experience</a></p>', '["message","ticketUrl"]'],
     ['enrollment', 'enrollment', 'Course Enrollment',
      "You've been enrolled in {{courseName}}",
      `<p>Hi {{studentName}},</p>\n<p>You have been enrolled in <strong>{{courseName}}</strong> on <strong>{{lmsName}}</strong>.</p>\n<p><a href="{{{loginUrl}}}" style="display:inline-block;padding:10px 20px;background:#3d7a8c;color:#fff;border-radius:6px;text-decoration:none;">Sign in to access your course</a></p>\n<p>If you have questions, contact your administrator.</p>`,
@@ -996,6 +1004,13 @@ export function seedRbacData(): void {
     ['perm_message_delete_own', 'message.delete_own', 'messaging', 'Delete Own Messages'],
     ['perm_message_delete_any', 'message.delete_any', 'messaging', 'Delete Any Message'],
     ['perm_message_view_deleted', 'message.view_deleted', 'messaging', 'View Deleted Messages'],
+    // support (6)
+    ['perm_support_create', 'support.create', 'support', 'Create Support Tickets'],
+    ['perm_support_view_own', 'support.view_own', 'support', 'View Own Support Tickets'],
+    ['perm_support_course_queue', 'support.course_queue', 'support', 'Access Course Support Queue'],
+    ['perm_support_system_queue', 'support.system_queue', 'support', 'Access System Support Queue'],
+    ['perm_support_manage', 'support.manage', 'support', 'Manage Support'],
+    ['perm_support_billing_queue', 'support.billing_queue', 'support', 'Access Billing Support Queue'],
   ];
 
   const insertPerm = db.prepare(
@@ -1091,6 +1106,7 @@ export function seedRbacData(): void {
       'perm_session_manage_own',
     ],
     role_instructor: [
+      'perm_support_course_queue',
       'perm_course_view', 'perm_course_create', 'perm_course_manage',
       'perm_course_grade', 'perm_course_enroll_others',
       'perm_billing_view_own', 'perm_wallet_view_own',
@@ -1105,6 +1121,7 @@ export function seedRbacData(): void {
       'perm_message_delete_own',
     ],
     role_ta: [
+      'perm_support_course_queue',
       'perm_course_view', 'perm_course_grade_pending',
       'perm_user_view_self', 'perm_certificate_view_own',
       'perm_quiz_view', 'perm_announcement_view', 'perm_document_view',
@@ -1113,12 +1130,13 @@ export function seedRbacData(): void {
       'perm_message_delete_own',
     ],
     role_admin: [
+      'perm_support_system_queue',
       // course: all
       'perm_course_view', 'perm_course_create', 'perm_course_manage', 'perm_course_delete',
       'perm_course_enroll', 'perm_course_enroll_others', 'perm_course_submit',
       'perm_course_grade', 'perm_course_grade_pending',
-      // billing: view_all, confirm, waive
-      'perm_billing_view_own', 'perm_billing_view_all', 'perm_billing_confirm', 'perm_billing_waive',
+      // billing: own payments
+      'perm_billing_view_own',
       // wallet: view_own, manage_own
       'perm_wallet_view_own', 'perm_wallet_manage_own',
       // user: view_all, create, manage
@@ -1158,6 +1176,7 @@ export function seedRbacData(): void {
       'perm_message_delete_own', 'perm_message_delete_any', 'perm_message_view_deleted',
     ],
     role_admin2: [
+      'perm_support_system_queue', 'perm_support_manage', 'perm_support_billing_queue',
       // course: all
       'perm_course_view', 'perm_course_create', 'perm_course_manage', 'perm_course_delete',
       'perm_course_enroll', 'perm_course_enroll_others', 'perm_course_submit',
@@ -1206,7 +1225,7 @@ export function seedRbacData(): void {
       'perm_message_delete_own', 'perm_message_delete_any', 'perm_message_view_deleted',
     ],
     role_super_admin: [
-      // All 93 permissions (94 total minus deprecated reward.give)
+      'perm_support_system_queue', 'perm_support_manage', 'perm_support_billing_queue',
       'perm_course_view', 'perm_course_create', 'perm_course_manage', 'perm_course_delete',
       'perm_course_enroll', 'perm_course_enroll_others', 'perm_course_submit',
       'perm_course_grade', 'perm_course_grade_pending',
@@ -1256,7 +1275,7 @@ export function seedRbacData(): void {
     'INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?)'
   );
   for (const [roleId, permIds] of Object.entries(mappings)) {
-    for (const permId of permIds) {
+    for (const permId of [...permIds, 'perm_support_create', 'perm_support_view_own']) {
       insertMapping.run(roleId, permId);
     }
   }
@@ -1264,6 +1283,9 @@ export function seedRbacData(): void {
   // act as a course TA. Grading belongs to the Teaching Assistant role only, granted by an admin.
   db.prepare(
     "DELETE FROM role_permissions WHERE role_id = 'role_supporter_student' AND permission_id = 'perm_course_grade_pending'"
+  ).run();
+  db.prepare(
+    "DELETE FROM role_permissions WHERE role_id = 'role_admin' AND permission_id IN ('perm_billing_view_all', 'perm_billing_confirm', 'perm_billing_waive')"
   ).run();
 }
 // Only seed at module load if the users table already exists (production DB).
@@ -2015,6 +2037,10 @@ startupMigrations.push(ensureDeletionTables);
 
 // Course access an admin gave a student who has no LMS account yet (additive).
 startupMigrations.push(() => db.exec(pendingCourseCodeSchema));
+startupMigrations.push(() => db.exec(helpCenterSchema));
+startupMigrations.push(() => db.exec(supportTicketSchema));
+startupMigrations.push(() => db.exec(supportDeliverySchema));
+startupMigrations.push(() => db.exec(supportTelemetrySchema));
 
 // One transaction owns schema changes, RBAC seeds, and default data. Preflight
 // ran read-only; a failed upgrade must not leave earlier writes committed.

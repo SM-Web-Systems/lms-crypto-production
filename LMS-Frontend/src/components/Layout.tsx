@@ -47,6 +47,9 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   useEffect(() => { if (workspace) rememberWorkspace(workspace); }, [workspace]);
   const workspaces = availableWorkspaces(user);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const navTrigger = useRef<HTMLButtonElement>(null);
+  const navClose = useRef<HTMLButtonElement>(null);
+  const navDrawer = useRef<HTMLElement>(null);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [walletBannerDismissed, setWalletBannerDismissed] = useState(false);
 
@@ -59,12 +62,38 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     setUserMenuOpen(false);
   }, [location.pathname]);
 
-  // Escape closes the mobile drawer (WL-04).
   useEffect(() => {
     if (!mobileNavOpen) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMobileNavOpen(false); };
+    const opener = navTrigger.current;
+    navClose.current?.focus();
+    const desktop = window.matchMedia?.('(min-width: 1024px)');
+    const closeOnDesktop = () => { if (desktop?.matches) setMobileNavOpen(false); };
+    desktop?.addEventListener('change', closeOnDesktop);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMobileNavOpen(false);
+      }
+      if (event.key !== 'Tab') return;
+      const controls = navDrawer.current?.querySelectorAll<HTMLElement>('button:not([disabled]), select, a[href]');
+      if (!controls?.length) return;
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      const inside = navDrawer.current?.contains(document.activeElement);
+      if (event.shiftKey && (document.activeElement === first || !inside)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !inside)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      desktop?.removeEventListener('change', closeOnDesktop);
+      requestAnimationFrame(() => { if (!desktop?.matches && opener?.isConnected) opener.focus(); });
+    };
   }, [mobileNavOpen]);
 
   useEffect(() => {
@@ -114,12 +143,14 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const navigationMap: Record<string, Array<{ name: string; path: string; icon: typeof LayoutDashboard }>> = {
     admin: [
       { name: 'Dashboard', path: '/admin', icon: LayoutDashboard },
+      { name: 'Support queue', path: '/support/queue', icon: BookOpen },
       { name: 'Students', path: '/admin/students', icon: Users },
       { name: 'Submissions', path: '/admin/submissions', icon: FileText },
       { name: 'Course', path: '/admin/course', icon: BookOpen },
       { name: 'Quizzes', path: '/admin/quizzes', icon: ClipboardList },
       { name: 'Resources', path: '/admin/documents', icon: BookOpen },
       { name: 'Certificates', path: '/admin/certificates', icon: Award },
+      { name: 'Help articles', path: '/admin/help/articles', icon: BookOpen },
       { name: 'Rewards to authorize', path: '/admin/rewards', icon: Gift },
       { name: 'Platform credit', path: '/admin/platform-credit', icon: CreditCard },
       { name: 'Sponsor Portal', path: '/admin/sponsor', icon: Tag },
@@ -132,6 +163,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     ],
     lecturer: [
       { name: 'Dashboard', path: '/lecturer', icon: LayoutDashboard },
+      { name: 'Support queue', path: '/support/queue', icon: BookOpen },
       { name: 'Course Editor', path: '/lecturer/course', icon: BookOpen },
       { name: 'Quizzes', path: '/lecturer/quizzes', icon: ClipboardList },
       { name: 'Submissions', path: '/lecturer/submissions', icon: FileText },
@@ -142,6 +174,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     ],
     'teaching-assistant': [
       { name: 'Dashboard', path: '/ta', icon: LayoutDashboard },
+      { name: 'Support queue', path: '/support/queue', icon: BookOpen },
       ...sharedPartnerNav,
     ],
     sponsor: [
@@ -174,14 +207,14 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     student: [
       { name: 'Dashboard', path: '/student', icon: LayoutDashboard },
       { name: 'My Progress', path: '/student/progress', icon: BarChart2 },
-      { name: 'My Submissions', path: '/student/submissions', icon: FileText },
+      { name: 'My submissions', path: '/student/submissions', icon: FileText },
       { name: 'Payments', path: '/student/payments', icon: CreditCard },
       { name: 'Rewards', path: '/student/rewards', icon: Gift },
       { name: 'Certificates', path: '/student/badges', icon: Award },
-      { name: 'Course', path: '/student/course', icon: BookOpen },
+      { name: 'My courses', path: '/student/course', icon: BookOpen },
       { name: 'Quizzes', path: '/student/quizzes', icon: ClipboardList },
       { name: 'Resources', path: '/student/documents', icon: BookOpen },
-      { name: 'Forum', path: '/student/forum', icon: MessageCircle },
+      { name: 'Class discussions', path: '/student/forum', icon: MessageCircle },
       { name: 'Messages', path: '/student/messages', icon: Mail },
       { name: 'Course members', path: '/student/course-members', icon: UserCircle },
       { name: 'Profile', path: '/student/profile', icon: User },
@@ -202,19 +235,25 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         <button
           type="button"
           className="fixed inset-0 bg-neutral-900/40 z-40 lg:hidden"
-          aria-label="Close menu"
+          tabIndex={-1}
+          aria-hidden="true"
           onClick={() => setMobileNavOpen(false)}
         />
       )}
 
-      <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[60] focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg">
+      <a href="#main-content" inert={mobileNavOpen} className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[60] focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg">
         Skip to main content
       </a>
 
       {/* App navigation rail */}
       <aside
+        id="app-navigation"
+        ref={navDrawer}
+        role={mobileNavOpen ? 'dialog' : undefined}
+        aria-modal={mobileNavOpen || undefined}
+        aria-label={mobileNavOpen ? 'Navigation' : undefined}
         className={[
-          'fixed lg:sticky top-0 z-50 h-screen w-56 xl:w-60 shrink-0 flex flex-col bg-gradient-to-b from-white to-neutral-50/95 border-r border-neutral-200/90 shadow-sm lg:shadow-none',
+          'fixed lg:sticky top-0 z-50 h-dvh w-56 xl:w-60 shrink-0 flex flex-col bg-gradient-to-b from-white to-neutral-50/95 border-r border-neutral-200/90 shadow-sm lg:shadow-none',
           'transition-transform duration-200 ease-out lg:translate-x-0',
           mobileNavOpen ? 'translate-x-0' : '-translate-x-full invisible lg:visible lg:translate-x-0',
         ].join(' ')}
@@ -228,6 +267,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           <button
             type="button"
             className="lg:hidden ml-auto p-2 rounded-md text-neutral-600 hover:bg-neutral-100"
+            ref={navClose}
             aria-label="Close navigation"
             onClick={() => setMobileNavOpen(false)}
           >
@@ -253,7 +293,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                 key={item.path}
                 type="button"
                 aria-current={active ? 'page' : undefined}
-                onClick={() => navigate(item.path)}
+                onClick={() => { setMobileNavOpen(false); navigate(item.path); }}
                 className={[
                   'w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-all duration-200',
                   active
@@ -262,7 +302,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                 ].join(' ')}
               >
                 <Icon className={`h-5 w-5 shrink-0 ${active ? 'text-accent-teal' : 'text-neutral-400'}`} />
-                <span className="truncate flex-1">{item.name}</span>
+                <span className="min-w-0 flex-1 break-words">{item.name}</span>
                 {badge > 0 && (
                   <span className="ml-auto inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold text-white tabular-nums">
                     {badge > 99 ? '99+' : badge}
@@ -275,14 +315,17 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       </aside>
 
       {/* Main column */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-screen">
+      <div inert={mobileNavOpen} className="flex-1 flex flex-col min-w-0 min-h-screen">
         {/* backdrop-blur makes the header its own stacking layer; lift it so its dropdowns (notifications) open above page content. */}
         <header className="relative z-30 h-14 shrink-0 bg-white/90 backdrop-blur-md border-b border-neutral-200/90 flex items-center justify-between gap-3 px-4 lg:px-6">
           <button
             type="button"
             className="touch-target lg:hidden inline-flex items-center justify-center p-2 rounded-md text-neutral-700 hover:bg-neutral-100"
+            ref={navTrigger}
             aria-label="Open navigation menu"
-            onClick={() => setMobileNavOpen(true)}
+            aria-controls="app-navigation"
+            aria-expanded={mobileNavOpen}
+            onClick={() => { setUserMenuOpen(false); setMobileNavOpen(true); }}
           >
             <Menu className="h-6 w-6" />
           </button>
@@ -290,6 +333,8 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             <GlobalSearchBar />
           </div>
           <div className="flex items-center gap-3 sm:gap-4">
+            <Link to="/help" className="inline-flex min-h-11 items-center font-medium text-primary-dark hover:underline">Help</Link>
+            {canAccessPath(user, "/support/tickets") && <Link to="/support/tickets" className="hidden min-h-11 items-center font-medium text-primary-dark hover:underline sm:inline-flex">My tickets</Link>}
             <NotificationBell />
             <div className="relative" ref={userMenuRef}>
               <button
@@ -314,6 +359,11 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                   <Link to="/profile" className="flex items-center gap-2 px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50 focus:bg-neutral-50 focus:outline-none">
                     <User className="h-4 w-4" aria-hidden />Profile
                   </Link>
+                  {canAccessPath(user, '/support/tickets') && (
+                    <Link to="/support/tickets" className="flex min-h-11 items-center gap-2 px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50 focus:bg-neutral-50 focus:outline-none sm:hidden">
+                      <BookOpen className="h-4 w-4" aria-hidden />My tickets
+                    </Link>
+                  )}
                   <Link to="/settings/notifications" className="flex items-center gap-2 px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-50 focus:bg-neutral-50 focus:outline-none">
                     <Bell className="h-4 w-4" aria-hidden />Notification settings
                   </Link>

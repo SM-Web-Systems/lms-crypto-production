@@ -129,6 +129,10 @@ export function seedEmailTemplates(): void {
   );
 
   const seeds: Array<[string, string, string, string, string, string]> = [
+    ['support-ticket-update', 'admin', 'Support ticket update', 'Support ticket update',
+      '<p>{{message}}</p><p><a href="{{ticketUrl}}">Open the LMS Help Centre</a></p>', '["message","ticketUrl"]'],
+    ['support-ticket-resolved', 'admin', 'Support ticket resolved', 'Support ticket resolved',
+      '<p>{{message}}</p><p><a href="{{ticketUrl}}">Rate your support experience</a></p>', '["message","ticketUrl"]'],
     ['enrollment', 'enrollment', 'Course Enrollment',
      "You've been enrolled in {{courseName}}",
      `<p>Hi {{studentName}},</p>\n<p>You have been enrolled in <strong>{{courseName}}</strong> on <strong>{{lmsName}}</strong>.</p>\n<p><a href="{{{loginUrl}}}" style="display:inline-block;padding:10px 20px;background:#3d7a8c;color:#fff;border-radius:6px;text-decoration:none;">Sign in to access your course</a></p>\n<p>If you have questions, contact your administrator.</p>`,
