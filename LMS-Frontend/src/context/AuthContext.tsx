@@ -111,16 +111,11 @@ export const AuthProvider: React.FC<{children:ReactNode}> = ({children}) => {
   },[invalidate,request]);
   const logout=useCallback(async()=>{
     forgetSsoReturn();
-    const token=getStoredToken();generation.current++;request.next();setStoredToken(null);setUser(null);setSessionError(null);setIsLoading(false);
-    // The API revokes the session and clears the cookie. Local sign-out succeeds while offline.
-    // After an AmmaWallet sign-in the API may return AmmaWallet's sign-out page (https only), so the
-    // caller can end that session too; otherwise null.
-    if(!token)return null;
-    try{
-      const res=await api.post<{success:boolean;data?:{ammaLogoutUrl?:string}}>('/auth/logout',undefined,{timeout:5000});
-      const next=res.data?.data?.ammaLogoutUrl;
-      return typeof next==='string' && next.startsWith('https://') ? next : null;
-    }catch{return null;/* offline */}
+    generation.current++;request.next();setStoredToken(null);setUser(null);setSessionError(null);setIsLoading(false);
+    // Sign-out is local to the LMS on this browser: the API revokes this session only and clears the
+    // cookie (POST + CSRF header). AmmaWallet is never contacted, so the wallet stays signed in.
+    // Always sent, even without a saved marker, so a leftover cookie is cleared too. Succeeds offline.
+    try{await api.post('/auth/logout',undefined,{timeout:5000});}catch{/* offline or already signed out */}
   },[request]);
   const renderedGeneration=generation.current;
   const updateUser=useCallback((updated:User,verifiedToken?:string)=>{

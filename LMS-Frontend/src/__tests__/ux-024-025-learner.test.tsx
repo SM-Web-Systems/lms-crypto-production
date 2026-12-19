@@ -50,10 +50,13 @@ describe('UX-024 named controls', () => {
 describe('UX-025 learner dead ends', () => {
   it('access denied with no workspace still offers Sign out', async () => {
     mocks.user = { ...learner, workspaces: [], defaultWorkspace: null };
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, replace });
     render(<MemoryRouter><AccessDenied /><Where /></MemoryRouter>);
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(mocks.logout).toHaveBeenCalled();
-    expect(screen.getByTestId('where')).toHaveTextContent('/login');
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/login?signed_out=1'));
+    vi.unstubAllGlobals();
   });
 
   it('a learner with no course gets a way forward instead of "contact your instructor"', async () => {

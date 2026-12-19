@@ -11,7 +11,7 @@ const student:User={id:'student',name:'Learner',email:'student@example.invalid',
 const sponsor:User={...student,id:'sponsor',email:'sponsor@example.invalid',workspaces:['sponsor']};
 const response=(user:User)=>({data:{success:true,data:user}});
 let profileUpdate:(user:User)=>void;
-let lastLogout:string|null|undefined;
+let lastLogout:unknown;
 function Probe(){const auth=useAuth();profileUpdate=auth.updateUser;return <>
   <p>{auth.isLoading?'Loading':auth.user?.email||'Signed out'}</p>
   <button onClick={()=>auth.login('sponsor@example.invalid','password')}>Login</button>
@@ -20,19 +20,21 @@ function Probe(){const auth=useAuth();profileUpdate=auth.updateUser;return <>
 beforeEach(()=>{vi.clearAllMocks();localStorage.setItem('lms_session_marker','saved-token');mocks.get.mockResolvedValue(response(student));mocks.post.mockResolvedValue({data:{success:true,data:{user:sponsor,token:'new-token'}}});});
 
 describe('A14 browser session recovery',()=>{
-  it('sign-out returns AmmaWallet sign-out only when the API sends an https address',async()=>{
+  it('sign-out is local: one POST to the LMS API, never an AmmaWallet address',async()=>{
     render(<AuthProvider><Probe/></AuthProvider>);await waitFor(()=>expect(screen.getByText(student.email)).toBeInTheDocument());
-    mocks.post.mockResolvedValueOnce({data:{success:true,data:{ammaLogoutUrl:'https://wallet.example.invalid/oauth/logout?post_logout_redirect_uri=x'}}});
+    mocks.post.mockClear();
+    mocks.post.mockResolvedValueOnce({data:{success:true,data:{ammaLogoutUrl:'https://wallet.example.invalid/oauth/logout'}}});
     await act(async()=>fireEvent.click(screen.getByText('Logout')));
-    await waitFor(()=>expect(lastLogout).toBe('https://wallet.example.invalid/oauth/logout?post_logout_redirect_uri=x'));
+    await waitFor(()=>expect(lastLogout).toBeUndefined());
+    expect(mocks.post).toHaveBeenCalledTimes(1);
+    expect(mocks.post.mock.calls[0][0]).toBe('/auth/logout');
     expect(screen.getByText('Signed out')).toBeInTheDocument();
   });
-  it('sign-out ignores a non-https AmmaWallet address',async()=>{
+  it('sign-out still succeeds when the API cannot be reached',async()=>{
     render(<AuthProvider><Probe/></AuthProvider>);await waitFor(()=>expect(screen.getByText(student.email)).toBeInTheDocument());
-    lastLogout=undefined;
-    mocks.post.mockResolvedValueOnce({data:{success:true,data:{ammaLogoutUrl:'javascript:alert(1)'}}});
+    mocks.post.mockRejectedValueOnce(new Error('Network disconnected'));
     await act(async()=>fireEvent.click(screen.getByText('Logout')));
-    await waitFor(()=>expect(lastLogout).toBeNull());
+    expect(screen.getByText('Signed out')).toBeInTheDocument();
   });
   it.each([new ApiRequestError({status:503,message:'Unavailable'}),new ApiRequestError({message:'Timeout'}),new Error('Network disconnected')])('retains a saved token during startup failure: %s',async(error)=>{
     mocks.get.mockRejectedValueOnce(error);render(<AuthProvider><Probe/></AuthProvider>);

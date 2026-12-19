@@ -107,14 +107,14 @@ router.post('/change-password', authenticate, changePassword);
  * /auth/logout:
  *   post:
  *     tags: [Auth]
- *     summary: Logout user
+ *     summary: Sign out of the LMS on this device only (revokes this session; never signs out of AmmaWallet)
  *     security: [{ bearerAuth: [] }]
  *     responses:
- *       200: { description: Logged out }
- *       401: { description: Unauthorized }
+ *       200: { description: Signed out (also when the session had already ended) }
+ *       403: { description: Cookie session without the X-LMS-CSRF header }
  */
-// POST /auth/logout - Logout user (requires auth)
-router.post('/logout', authenticate, logout);
+// POST /auth/logout - Sign out of the LMS on this device only. Never signs out of AmmaWallet.
+router.post('/logout', logout);
 
 /**
  * @openapi
