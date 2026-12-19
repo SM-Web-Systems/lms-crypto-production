@@ -10,6 +10,7 @@
  * POST /admin/notifications/broadcast — admin broadcast
  */
 
+import { supportNotificationCanBeDelivered } from '../services/supportNotificationService.js';
 import { Router, Response } from 'express';
 import { authenticate } from '../middleware/auth.js';
 import { requirePermission } from '../middleware/rbac.js';
@@ -91,7 +92,7 @@ router.get(
       title: r.title,
       body: r.body,
       read: r.read === 1,
-      link: r.link,
+      link: supportNotificationCanBeDelivered(r.id, r.type) ? r.link : null,
       createdAt: r.created_at,
     }));
 

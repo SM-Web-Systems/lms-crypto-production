@@ -37,16 +37,15 @@ const RecentSubmissionsCard: React.FC<RecentSubmissionsCardProps> = ({ submissio
             </div>
             <p className="font-semibold text-neutral-800">No submissions yet</p>
             <p className="text-sm text-neutral-600 mt-2 max-w-sm mx-auto leading-relaxed">
-              When you upload an assignment, it'll show up here with status updates. Start from Submissions whenever
-              you're ready.
+              When you upload an assignment, it'll show up here with status updates. You can submit work from My submissions.
             </p>
             <Button type="button" className="mt-5" onClick={() => navigate('/student/submissions')}>
-              Upload work
+              Submit work
             </Button>
           </div>
         ) : (
           <ul className="space-y-3">
-            {submissions.slice(0, 5).map((submission) => (
+            {[...submissions.filter(item => item.feedback?.trim()), ...submissions.filter(item => !item.feedback?.trim())].slice(0, 3).map((submission) => (
               <li
                 key={submission.id}
                 className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-neutral-200/90 bg-white px-4 py-3 shadow-sm ring-1 ring-neutral-900/[0.02] hover:shadow-md hover:ring-neutral-900/[0.05] transition-all"
@@ -56,6 +55,9 @@ const RecentSubmissionsCard: React.FC<RecentSubmissionsCardProps> = ({ submissio
                   {submission.description ? (
                     <p className="text-sm text-neutral-600 mt-0.5 line-clamp-2">{submission.description}</p>
                   ) : null}
+                  {submission.feedback?.trim() && (
+                    <p className="mt-2 whitespace-pre-wrap break-words text-sm text-neutral-700"><strong>Reviewer feedback</strong><br />{submission.feedback}</p>
+                  )}
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-2 text-xs text-neutral-500">
                     <span className="truncate max-w-[200px]">{submission.fileName}</span>
                     <span className="hidden sm:inline" aria-hidden>
@@ -76,7 +78,7 @@ const RecentSubmissionsCard: React.FC<RecentSubmissionsCardProps> = ({ submissio
                   {submission.status === 'pending' && <Clock className="h-3 w-3 mr-1" aria-hidden />}
                   {submission.status === 'approved' && <CheckCircle className="h-3 w-3 mr-1" aria-hidden />}
                   {submission.status === 'rejected' && <XCircle className="h-3 w-3 mr-1" aria-hidden />}
-                  {submission.status.charAt(0).toUpperCase() + submission.status.slice(1)}
+                  {submission.status === 'pending' ? 'Awaiting review' : submission.status === 'approved' ? 'Approved' : 'Not approved'}
                 </span>
               </li>
             ))}

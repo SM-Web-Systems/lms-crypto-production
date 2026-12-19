@@ -32,7 +32,7 @@ describe('Cohort payment requests with administrator approval', () => {
 
   beforeEach(async () => {
     sponsor = seedUser('student', 'Sam Sponsor', 'role_sponsor');
-    admin = seedUser('admin', 'Ada Admin');
+    admin = seedUser('admin', 'Ada Admin', 'role_admin2');
     courseId = uuidv4();
     const code = `CP-${courseId.slice(0, 6)}`;
     db.prepare("INSERT INTO courses (id, title, course_code, sections) VALUES (?, 'Paid Course', ?, '[]')").run(courseId, code);
@@ -130,6 +130,9 @@ describe('Cohort payment requests with administrator approval', () => {
 
   it('CPA-6: only an administrator with billing.confirm may decide, and not on their own cohort', async () => {
     const { paymentId } = (await submit()).body.data;
+    const plainAdmin = seedUser('admin', 'Plain Admin');
+    expect((await queue(plainAdmin.token)).status).toBe(403);
+    expect((await approve(paymentId, plainAdmin.token)).status).toBe(403);
     expect((await queue(sponsor.token)).status).toBe(403);
     expect((await approve(paymentId, sponsor.token)).status).toBe(403);
     expect((await decline(paymentId, 'no', sponsor.token)).status).toBe(403);

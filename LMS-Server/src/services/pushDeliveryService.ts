@@ -4,6 +4,7 @@ import { isWriterHoldActive } from './writerHold.js';
 import { disableInEffectSql } from './accountStatusService.js';
 import { pushConfiguration } from './pushInstallationService.js';
 import logger from '../utils/logger.js';
+import { supportNotificationCanBeDelivered } from './supportNotificationService.js';
 
 export interface PushMessage {
   to: string; title: string; body: string; sound: 'default'; channelId: 'lms-updates'; ttl: number;
@@ -111,7 +112,9 @@ export async function processPushOutbox(options:{provider?:PushProvider;now?:()=
     if(isWriterHoldActive() || !pushConfiguration().enabled || options.shouldContinue?.()===false)break;
     const now=clock(); const row=claim(now); if(!row)break;
     if(!row.ticket_id && row.attempts>=5) { finish(row,'failed','ProviderUnavailable',now);continue; }
-    const target=destination(row,now);
+    const notification = db.prepare('SELECT type FROM notifications WHERE id = ?').get(row.notification_id) as { type: string } | undefined;
+    const target = notification && supportNotificationCanBeDelivered(row.notification_id, notification.type)
+      ? destination(row, now) : undefined;
     if(!target || row.expires_at<=now) { finish(row,'cancelled',row.expires_at<=now?'DeliveryExpired':'binding_inactive',now); continue; }
     // Check immediately before the external call. An already submitted generic alert cannot be recalled.
     const live=db.prepare('SELECT 1 FROM push_outbox WHERE id=? AND claim_id=?').get(row.id,row.claim_id);

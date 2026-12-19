@@ -98,10 +98,10 @@ export const pushNotifications = new PushLifecycle<DevicePushToken>({
   dismiss: () => {
     void dismissStaleNotifications(pushNotifications.getSnapshot().revision).catch(() => undefined);
   },
-});
+}, supportsNativePush);
 
 export function setPushSession(ownerId: string | null, token?: string) {
-  return supportsNativePush ? pushNotifications.setSession(ownerId, token) : Promise.resolve(true);
+  return pushNotifications.setSession(ownerId, token);
 }
 
 export interface NotificationDetail {

@@ -5,7 +5,7 @@ import { CohortPaymentRequests } from '../../components/CohortPaymentRequests';
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), approve: vi.fn(), decline: vi.fn(), permissions: ['billing.confirm'] as string[] }));
 vi.mock('../../services/cohortPaymentService', () => ({ cohortPaymentService: { list: mocks.list, approve: mocks.approve, decline: mocks.decline } }));
-vi.mock('../../context/useAuth', () => ({ useAuth: () => ({ user: { id: 'admin', permissions: mocks.permissions } }) }));
+vi.mock('../../context/useAuth', () => ({ useAuth: () => ({ user: { id: 'admin', adminTier: 'admin-2', permissions: mocks.permissions } }) }));
 
 const request = {
   paymentId: 'p-1', cohortId: 'c-1', cohortName: 'Spring Cohort', courseName: 'Paid Course', sponsorUserId: 's-1',

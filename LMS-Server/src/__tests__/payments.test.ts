@@ -118,6 +118,7 @@ describe('Phase 11 C1a — Payment Endpoints', () => {
   // PAY-B3: PUT pricing — admin sets price
   it('PAY-B3 — admin sets price', async () => {
     const adminId = seedUser('admin', 'b3-admin');
+    db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(adminId, 'role_admin2');
     const courseId = seedCourse('Course B3', 'PAY-B3');
 
     const token = makeToken({ userId: adminId, role: 'admin' });
@@ -142,6 +143,7 @@ describe('Phase 11 C1a — Payment Endpoints', () => {
 
   it('PUT pricing — admin sets the currency and keeps it on later price changes', async () => {
     const adminId = seedUser('admin', 'cur-admin');
+    db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(adminId, 'role_admin2');
     const courseId = seedCourse('Course currency', 'PAY-CUR');
     const token = makeToken({ userId: adminId, role: 'admin' });
     const set = await request(app).put(`/api/v1/admin/courses/${courseId}/pricing`)
@@ -179,6 +181,7 @@ describe('Phase 11 C1a — Payment Endpoints', () => {
   // PAY-B5: POST confirm — updates status
   it('PAY-B5 — admin confirms payment', async () => {
     const adminId = seedUser('admin', 'b5-admin');
+    db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(adminId, 'role_admin2');
     const studentId = seedUser('student', 'b5-student');
     const courseId = seedCourse('Course B5', 'PAY-B5');
     const appId = seedApplication(studentId, courseId, 'approved');
@@ -219,6 +222,7 @@ describe('Phase 11 C1a — Payment Endpoints', () => {
   // PAY-B7: POST waive — requires notes
   it('PAY-B7 — waive requires notes, 400 without', async () => {
     const adminId = seedUser('admin', 'b7-admin');
+    db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(adminId, 'role_admin2');
     const studentId = seedUser('student', 'b7-student');
     const courseId = seedCourse('Course B7', 'PAY-B7');
     const appId = seedApplication(studentId, courseId, 'approved');

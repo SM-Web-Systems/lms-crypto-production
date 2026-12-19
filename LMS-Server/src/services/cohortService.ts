@@ -148,7 +148,7 @@ export function createCohort(params: {
 
 export function listCohorts(filters?: { courseId?: string; sponsorUserId?: string }): SponsorCohortSummary[] {
   let sql = `
-    SELECT sc.id, sc.name, sc.course_id, c.title as course_name,
+    SELECT sc.id, sc.name, sc.sponsor_user_id, sc.course_id, c.title as course_name,
            sc.selected_tier, sc.status, sc.payment_id, sc.created_at,
            sc.start_date, sc.end_date,
            (SELECT COUNT(*) FROM cohort_members cm WHERE cm.cohort_id = sc.id) as member_count,
@@ -174,7 +174,7 @@ export function listCohorts(filters?: { courseId?: string; sponsorUserId?: strin
   sql += ' ORDER BY sc.created_at DESC';
 
   const rows = query<{
-    id: string; name: string; course_id: string; course_name: string;
+    id: string; name: string; sponsor_user_id: string; course_id: string; course_name: string;
     selected_tier: CertificateTier; status: string; payment_id: string | null;
     created_at: string; start_date: string | null; end_date: string | null;
     member_count: number; applied_count: number;
@@ -185,6 +185,7 @@ export function listCohorts(filters?: { courseId?: string; sponsorUserId?: strin
     const status = lazyCheckStatus(r.id, r.status, r.start_date, r.end_date);
     return {
       cohortId: r.id,
+      sponsorUserId: r.sponsor_user_id,
       name: r.name,
       courseId: r.course_id,
       courseName: r.course_name,

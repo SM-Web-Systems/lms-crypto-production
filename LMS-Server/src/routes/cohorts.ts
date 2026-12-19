@@ -4,10 +4,10 @@
 
 import { Router, type Response, type NextFunction } from 'express';
 import { authenticate } from '../middleware/auth.js';
-import { requireAdministrator, requirePermission } from '../middleware/rbac.js';
+import { getRequestPermissions, requireAdministrator, requirePermission } from '../middleware/rbac.js';
 import type { AuthRequest } from '../types/index.js';
 import { ErrorCodes } from '../types/index.js';
-import { isAdminTier } from '../services/administratorPolicy.js';
+import { isAdminTier, isPlatformBillingAdmin } from '../services/administratorPolicy.js';
 import { sponsorCourseOptions } from '../services/sponsorPortalService.js';
 import { queryOne } from '../config/database.js';
 import { ARCHIVED_COURSE_MESSAGE, isCourseArchived } from '../services/courseArchiveService.js';
@@ -214,7 +214,8 @@ router.get('/admin/cohorts', authenticate, requirePermission('cohort.manage'), (
  *         description: Aggregated sponsor spending report across all cohorts
  */
 router.get('/admin/cohorts/spending-report', authenticate, requirePermission('cohort.manage'), (req: AuthRequest, res: Response): void => {
-  const sponsorUserId = isAdminTier(req) ? undefined : req.user!.userId;
+  const canReadPlatformBilling = isPlatformBillingAdmin(req) && getRequestPermissions(req).has('billing.view_all');
+  const sponsorUserId = canReadPlatformBilling ? undefined : req.user!.userId;
   const report = getSpendingReport(sponsorUserId);
   res.json({ success: true, data: report });
 });
@@ -442,7 +443,8 @@ router.get('/admin/cohorts/:cohortId/pay/quote', authenticate, requirePermission
     res.status(404).json({ success: false, error: { code: ErrorCodes.COHORT_NOT_FOUND, message: 'Cohort not found' } });
     return;
   }
-  if (!isAdminTier(req) && owner !== req.user!.userId) {
+  const canRequestPlatformPayment = isPlatformBillingAdmin(req) && getRequestPermissions(req).has('billing.confirm');
+  if (owner !== req.user!.userId && !canRequestPlatformPayment) {
     res.status(403).json({ success: false, error: { code: ErrorCodes.FORBIDDEN, message: 'Not authorized to access this cohort' } });
     return;
   }
@@ -485,7 +487,8 @@ router.post('/admin/cohorts/:cohortId/pay', authenticate, requirePermission('coh
     res.status(404).json({ success: false, error: { code: ErrorCodes.COHORT_NOT_FOUND, message: 'Cohort not found' } });
     return;
   }
-  if (!isAdminTier(req) && owner !== req.user!.userId) {
+  const canRequestPlatformPayment = isPlatformBillingAdmin(req) && getRequestPermissions(req).has('billing.confirm');
+  if (owner !== req.user!.userId && !canRequestPlatformPayment) {
     res.status(403).json({ success: false, error: { code: ErrorCodes.FORBIDDEN, message: 'Not authorized to access this cohort' } });
     return;
   }

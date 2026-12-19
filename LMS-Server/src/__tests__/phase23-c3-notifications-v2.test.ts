@@ -310,6 +310,7 @@ describe('EMIT-2 — Payment confirm emits notification', () => {
   beforeEach(() => { seedUsers(); });
 
   it('should create payment_confirmed on manual confirm', async () => {
+    execute('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)', [adminId, 'role_admin2']);
     const courseId = uuidv4();
     const courseCode = 'EMIT2-' + Date.now();
     execute(

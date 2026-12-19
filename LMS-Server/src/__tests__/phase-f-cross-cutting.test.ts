@@ -279,8 +279,8 @@ describe('F4: Dispute/Refund Workflow', () => {
     return paymentId;
   }
 
-  it('F4-DISPUTE-1: Admin creates dispute for a confirmed payment', async () => {
-    const { token: adminToken } = createAdminWithPerms('role_admin');
+  it('F4-DISPUTE-1: Extended Admin creates dispute for a confirmed payment', async () => {
+    const { token: adminToken } = createAdminWithPerms('role_admin2');
     const studentId = createUser('student');
     const paymentId = createConfirmedPayment(studentId);
 
@@ -295,7 +295,7 @@ describe('F4: Dispute/Refund Workflow', () => {
   });
 
   it('F4-DISPUTE-2: Admin-2 resolves dispute → payment becomes refunded', async () => {
-    const { token: adminToken } = createAdminWithPerms('role_admin');
+    const { token: adminToken } = createAdminWithPerms('role_admin2');
     const { token: admin2Token } = createAdminWithPerms('role_admin2');
     const studentId = createUser('student');
     const paymentId = createConfirmedPayment(studentId);
@@ -334,6 +334,10 @@ describe('F4: Dispute/Refund Workflow', () => {
       .send({ paymentId, reason: 'Refund' });
     const disputeId = createRes.body.data.dispute.id;
 
+    await request(app).get('/api/v1/disputes').auth(adminToken, { type: 'bearer' }).expect(403);
+    await request(app).post('/api/v1/disputes').auth(adminToken, { type: 'bearer' })
+      .send({ paymentId, reason: 'Should fail' }).expect(403);
+
     // Admin tries to resolve → 403
     const res = await request(app)
       .post(`/api/v1/disputes/${disputeId}/resolve`)
@@ -344,7 +348,7 @@ describe('F4: Dispute/Refund Workflow', () => {
   });
 
   it('F4-DISPUTE-4: Super-admin can resolve disputes', async () => {
-    const { token: adminToken } = createAdminWithPerms('role_admin');
+    const { token: adminToken } = createAdminWithPerms('role_admin2');
     const { token: superAdminToken } = createAdminWithPerms('role_super_admin');
     const studentId = createUser('student');
     const paymentId = createConfirmedPayment(studentId);

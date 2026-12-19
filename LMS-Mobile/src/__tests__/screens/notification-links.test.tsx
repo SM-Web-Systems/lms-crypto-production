@@ -74,3 +74,19 @@ it('says so when a notification has nothing to open', async () => {
   expect(await screen.findByText('There is no page to open for this notification.')).toBeTruthy();
   expect(screen.getByText('Back to your workspace')).toBeTruthy();
 });
+
+const supportId = '66a5f806-5610-4fd2-bda9-09f1cb161801';
+it.each(['', '?rate=1'])('opens the owned ticket%s from its notification', async query => {
+  mockUser = {...student, permissions: [...student.permissions, 'support.view_own']};
+  open(`/support/tickets/${supportId}${query}`);
+  fireEvent.press(await screen.findByText('Open in LMS'));
+  expect(mockDismissTo).toHaveBeenCalledWith({
+    pathname: '/help/tickets/[id]', params: { id: supportId, ...(query ? { rate: '1' } : {}) },
+  });
+});
+it('keeps staff queue notices on the web', async () => {
+  mockUser = {...student, permissions: [...student.permissions, 'support.view_own']};
+  open(`/support/queue/${supportId}`);
+  expect(await screen.findByText('Open on web')).toBeTruthy();
+  expect(screen.queryByText('Open in LMS')).toBeNull();
+});

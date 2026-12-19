@@ -136,7 +136,7 @@ function seedRbac(): void {
   const adminPerms = [
     'perm_course_view', 'perm_course_create', 'perm_course_manage',
     'perm_course_grade', 'perm_course_enroll', 'perm_course_submit',
-    'perm_billing_view_own', 'perm_billing_view_all', 'perm_billing_confirm',
+    'perm_billing_view_own',
     'perm_wallet_view_own',
     'perm_user_view_self', 'perm_user_view_all',
     'perm_certificate_view_own', 'perm_certificate_approve',
@@ -150,7 +150,10 @@ function seedRbac(): void {
   }
 
   // Map admin-2 role permissions (includes manage_roles + assign_role)
-  const admin2Perms = [...adminPerms, 'perm_system_manage_roles', 'perm_user_assign_role'];
+  const admin2Perms = [
+    ...adminPerms, 'perm_system_manage_roles', 'perm_user_assign_role',
+    'perm_billing_view_all', 'perm_billing_confirm',
+  ];
   for (const pid of admin2Perms) {
     execute('INSERT OR IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?)', ['role_admin2', pid]);
   }

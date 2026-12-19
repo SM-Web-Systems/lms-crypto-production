@@ -8,8 +8,10 @@
 
 import { describe, it, expect } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Landing from '../../pages/Landing';
+import CourseEnrolment from '../../pages/CourseEnrolment';
+import userEvent from '@testing-library/user-event';
 
 /** Canonical course titles from smwebsystems.com/courses (source of truth) */
 const EXPECTED_COURSES = [
@@ -35,7 +37,10 @@ const STALE_TITLES = [
 function renderLanding() {
   return render(
     <MemoryRouter>
-      <Landing />
+      <Routes>
+        <Route path="/" element={<Landing />} />
+        <Route path="/enrol" element={<CourseEnrolment />} />
+      </Routes>
     </MemoryRouter>,
   );
 }
@@ -77,7 +82,7 @@ describe('LMS Landing — Course Content Sync', () => {
     expect(screen.queryByText('Roadmap')).not.toBeInTheDocument();
   });
 
-  it('COURSE-06: each course links to its exact smwebsystems.com/courses/{slug}', () => {
+  it('COURSE-06: each course opens its enrolment page on the LMS', async () => {
     renderLanding();
     const expectedHrefs = [
       'https://smwebsystems.com/courses/introduction-to-autonomous-robotics-arduino',
@@ -90,13 +95,13 @@ describe('LMS Landing — Course Content Sync', () => {
       'https://smwebsystems.com/courses/rust-crash-course',
       'https://smwebsystems.com/courses/build-on-stellar',
     ];
-    const links = screen.getAllByRole('link', { name: /view course/i });
+    const links = screen.getAllByRole('link', { name: /how to join/i });
     expect(links).toHaveLength(9);
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(expectedHrefs);
-    for (const link of links) {
-      expect(link).toHaveAttribute('target', '_blank');
-      expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
-    }
+    expect(links.map(link => link.getAttribute('href'))).toEqual(expectedHrefs.map(href => '/enrol?course=' + href.split('/').pop()));
+    await userEvent.click(links[0]);
+    expect(screen.getByRole('heading', { name: EXPECTED_COURSES[0] })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in to your learning dashboard' })).toHaveAttribute('href', '/student?catalogue=introduction-to-autonomous-robotics-arduino');
+    expect(screen.getByRole('link', { name: 'View syllabus on SM Web Systems' })).toHaveAttribute('href', expectedHrefs[0]);
   });
 
   it('COURSE-07: login button text and destination unchanged', () => {

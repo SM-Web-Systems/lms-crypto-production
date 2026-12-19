@@ -96,7 +96,7 @@ describe('AUTH-01 — Payment status RBAC', () => {
     const ownerId = seedUser('student', 'owner-ps2');
     assignRbacRole(ownerId, 'role_student');
     const adminId = seedUser('admin', 'admin-ps2');
-    assignRbacRole(adminId, 'role_admin');
+    assignRbacRole(adminId, 'role_admin2');
     const courseId = seedCourse('PS2');
     const { paymentId } = seedPayment(ownerId, courseId);
     const adminToken = makeToken({ userId: adminId, email: 'auth01-admin-ps2@test.com', role: 'admin' });
@@ -148,7 +148,7 @@ describe('AUTH-01 — Receipt RBAC', () => {
     const ownerId = seedUser('student', 'owner-rc2');
     assignRbacRole(ownerId, 'role_student');
     const adminId = seedUser('admin', 'admin-rc2');
-    assignRbacRole(adminId, 'role_admin');
+    assignRbacRole(adminId, 'role_admin2');
     const courseId = seedCourse('RC2');
     const { paymentId } = seedPayment(ownerId, courseId, 'confirmed');
     const adminToken = makeToken({ userId: adminId, email: 'auth01-admin-rc2@test.com', role: 'admin' });
@@ -201,7 +201,7 @@ describe('AUTH-01 — Badge view RBAC', () => {
     const ownerId = seedUser('student', 'owner-bv2');
     assignRbacRole(ownerId, 'role_student');
     const adminId = seedUser('admin', 'admin-bv2');
-    assignRbacRole(adminId, 'role_admin');
+    assignRbacRole(adminId, 'role_admin2');
     const courseId = seedCourse('BV2');
     const { appId } = seedPayment(ownerId, courseId);
     const badgeId = seedBadge(ownerId, courseId, appId);
@@ -256,7 +256,7 @@ describe('AUTH-01 — Badge download RBAC', () => {
     const ownerId = seedUser('student', 'owner-bd2');
     assignRbacRole(ownerId, 'role_student');
     const adminId = seedUser('admin', 'admin-bd2');
-    assignRbacRole(adminId, 'role_admin');
+    assignRbacRole(adminId, 'role_admin2');
     const courseId = seedCourse('BD2');
     const { appId } = seedPayment(ownerId, courseId);
     const badgeId = seedBadge(ownerId, courseId, appId);

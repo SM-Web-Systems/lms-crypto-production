@@ -156,8 +156,8 @@ describe('RBAC-only retirement safeguards already supported',()=>{
     expect(response.body.data.rbacRoles).toEqual(['student']);
     expect(response.body.data.adminTier).toBeNull();
   });
-  it('explicit current administrator works with a legacy student label',async()=>{
-    const user=account('student',['role_admin']);
+  it('explicit current Extended Admin works with a legacy student label',async()=>{
+    const user=account('student',['role_admin2']);
     expect((await request(app).get('/api/v1/admin/payments').auth(user.token,{type:'bearer'})).status).toBe(200);
   });
   it('reading current context preserves a managed role removal',()=>{

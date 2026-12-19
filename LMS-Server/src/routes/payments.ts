@@ -1,4 +1,4 @@
-import { isAdminTier } from '../services/administratorPolicy.js';
+import { isPlatformBillingAdmin } from '../services/administratorPolicy.js';
 /**
  * Payment routes — Phase 11 C1a: pricing CRUD + manual payment confirmation.
  * Phase 11 C2: tier config + badge endpoints.
@@ -10,7 +10,7 @@ import { Router, type Response, type Request, type NextFunction } from 'express'
 import { v4 as uuidv4 } from 'uuid';
 import { authenticate } from '../middleware/auth.js';
 import logger from '../utils/logger.js';
-import { requirePermission, requireAdministrator, getRequestPermissions, hasPermission } from '../middleware/rbac.js';
+import { requirePermission, requirePlatformBillingAdmin, getRequestPermissions, hasPermission } from '../middleware/rbac.js';
 import { queryOne, execute } from '../config/database.js';
 import { ErrorCodes, type AuthRequest } from '../types/index.js';
 import { createNotification } from '../services/notificationService.js';
@@ -172,7 +172,7 @@ router.get(
 router.put(
   '/admin/courses/:courseId/pricing',
   requirePermission('billing.confirm'),
-  requireAdministrator,
+  requirePlatformBillingAdmin,
   (req: AuthRequest, res: Response): void => {
     const { courseId } = req.params;
     const { priceCents, tiersEnabled, stellarPriceXlm, stellarPriceUsdc, currency } = req.body;
@@ -280,7 +280,7 @@ router.put(
 router.post(
   '/admin/payments/:paymentId/confirm',
   requirePermission('billing.confirm'),
-  requireAdministrator,
+  requirePlatformBillingAdmin,
   (req: AuthRequest, res: Response): void => {
     const { paymentId } = req.params;
     const { notes } = req.body ?? {};
@@ -360,7 +360,7 @@ function sendCohortPaymentError(res: Response, err: unknown): void {
 router.get(
   '/admin/cohort-payments',
   requirePermission('billing.confirm'),
-  requireAdministrator,
+  requirePlatformBillingAdmin,
   (req: AuthRequest, res: Response): void => {
     const status = req.query.status as string | undefined;
     if (status !== undefined && !['pending', 'approved', 'declined'].includes(status)) {
@@ -398,7 +398,7 @@ router.get(
 router.post(
   '/admin/cohort-payments/:paymentId/approve',
   requirePermission('billing.confirm'),
-  requireAdministrator,
+  requirePlatformBillingAdmin,
   (req: AuthRequest, res: Response): void => {
     try {
       const { request, learnersSettled } = approveCohortPayment(req.params.paymentId, req.user!.userId);
@@ -444,7 +444,7 @@ router.post(
 router.post(
   '/admin/cohort-payments/:paymentId/decline',
   requirePermission('billing.confirm'),
-  requireAdministrator,
+  requirePlatformBillingAdmin,
   (req: AuthRequest, res: Response): void => {
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
     if (!reason) {
@@ -498,7 +498,7 @@ router.post(
 router.post(
   '/admin/payments/:paymentId/waive',
   requirePermission('billing.waive'),
-  requireAdministrator,
+  requirePlatformBillingAdmin,
   (req: AuthRequest, res: Response): void => {
     const { paymentId } = req.params;
     const { notes } = req.body ?? {};
@@ -568,7 +568,7 @@ router.get(
   (req: AuthRequest, res: Response): void => {
     const { status, courseId } = req.query as { status?: string; courseId?: string };
 
-    const payments = isAdminTier(req)
+    const payments = isPlatformBillingAdmin(req)
       ? listPayments({ status, courseId })
       : listPaymentsForSponsor(req.user!.userId, { status, courseId });
 
@@ -904,7 +904,7 @@ router.get(
         res.status(403).json({ success: false, error: { code: ErrorCodes.FORBIDDEN, message: 'Not authorized' } });
         return;
       }
-      if (!isAdminTier(req) && !isSponsorScopedPayment(req.user!.userId, req.params.paymentId)) {
+      if (!isPlatformBillingAdmin(req) && !isSponsorScopedPayment(req.user!.userId, req.params.paymentId)) {
         res.status(403).json({ success: false, error: { code: ErrorCodes.FORBIDDEN, message: 'Not authorized' } });
         return;
       }
@@ -1013,7 +1013,7 @@ router.get(
           res.status(403).json({ success: false, error: { code: ErrorCodes.FORBIDDEN, message: 'Not authorized' } });
           return;
         }
-        if (!isAdminTier(req) && !isSponsorScopedPayment(req.user!.userId, req.params.paymentId)) {
+        if (!isPlatformBillingAdmin(req) && !isSponsorScopedPayment(req.user!.userId, req.params.paymentId)) {
           res.status(403).json({ success: false, error: { code: ErrorCodes.FORBIDDEN, message: 'Not authorized' } });
           return;
         }
@@ -1079,7 +1079,7 @@ router.get(
 router.post(
   '/admin/payments/:paymentId/refund',
   requirePermission('billing.confirm'),
-  requireAdministrator,
+  requirePlatformBillingAdmin,
   async (req: AuthRequest, res: Response): Promise<void> => {
     const paymentId = req.params.paymentId;
     const { notes } = req.body ?? {};
@@ -1241,7 +1241,7 @@ router.get(
         res.status(403).json({ success: false, error: { code: ErrorCodes.FORBIDDEN, message: 'Not authorized' } });
         return;
       }
-      if (!isAdminTier(req) && !isSponsorScopedBadge(req.user!.userId, badgeId)) {
+      if (!isPlatformBillingAdmin(req) && !isSponsorScopedBadge(req.user!.userId, badgeId)) {
         res.status(403).json({ success: false, error: { code: ErrorCodes.FORBIDDEN, message: 'Not authorized' } });
         return;
       }
@@ -1310,7 +1310,7 @@ router.get(
         res.status(403).json({ success: false, error: { code: ErrorCodes.FORBIDDEN, message: 'Not authorized' } });
         return;
       }
-      if (!isAdminTier(req) && !isSponsorScopedBadge(req.user!.userId, badgeId)) {
+      if (!isPlatformBillingAdmin(req) && !isSponsorScopedBadge(req.user!.userId, badgeId)) {
         res.status(403).json({ success: false, error: { code: ErrorCodes.FORBIDDEN, message: 'Not authorized' } });
         return;
       }

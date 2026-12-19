@@ -73,6 +73,7 @@ export default function SignInScreen() {
             {Platform.OS === 'web' ? <Text className="text-sm text-neutral-500">Opens the LMS web dashboard in your browser.</Text> : null}
             {Platform.OS === 'android' ? <Text className="text-sm text-neutral-500">Need a code from your authenticator app? Come back using the Recent apps button so the AmmaWallet page stays open.</Text> : null}
             {interrupted ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" className="text-sm text-amber-800">Sign-in closed before it finished. If you left to get a 2FA code, tap Sign in with AmmaWallet to start again.</Text> : null}
+            <Button label="Help Centre" variant="outline" onPress={() => router.push({ pathname: '/help', params: { category: 'access-login' } })} />
             <Link href="/(auth)/forgot-password" className="py-[14px] text-sm font-semibold text-accent-teal">Recover your AmmaWallet account</Link>
             {error ? <Text accessibilityRole="alert" className="text-sm text-red-500">{error}</Text> : null}
             {error ? <>

@@ -2,7 +2,7 @@ import { Response, NextFunction } from 'express';
 import { query, queryOne } from '../config/database.js';
 import { AuthRequest, ErrorCodes, UserRole } from '../types/index.js';
 import { AppError } from './errorHandler.js';
-import { isAdminTier } from '../services/administratorPolicy.js';
+import { isAdminTier, isPlatformBillingAdmin } from '../services/administratorPolicy.js';
 import { canAccessCourse } from '../services/courseAccessService.js';
 
 // Augment AuthRequest for per-request permission/role caching
@@ -75,6 +75,12 @@ export function getRequestPermissions(req: AuthRequest): Set<string> {
 export function requireAdministrator(req: AuthRequest, res: Response, next: NextFunction): void {
   if (!req.user) { res.status(401).json({success:false,error:{code:ErrorCodes.UNAUTHORIZED,message:'Authentication required'}}); return; }
   if (!isAdminTier(req)) { res.status(403).json({success:false,error:{code:ErrorCodes.FORBIDDEN,message:'Administrator role required'}}); return; }
+  next();
+}
+
+export function requirePlatformBillingAdmin(req: AuthRequest, res: Response, next: NextFunction): void {
+  if (!req.user) { res.status(401).json({success:false,error:{code:ErrorCodes.UNAUTHORIZED,message:'Authentication required'}}); return; }
+  if (!isPlatformBillingAdmin(req)) { res.status(403).json({success:false,error:{code:ErrorCodes.FORBIDDEN,message:'Platform billing administrator role required'}}); return; }
   next();
 }
 

@@ -16,6 +16,7 @@ import { startRewardReconciliation } from './services/rewards/rewardReconciliati
 import { startPayoutSettler } from './services/rewards/rewardPayoutService.js';
 import { startBackingDepositWatcher } from './services/rewards/backingDepositWatcher.js';
 import { startAmmaActivationWorker } from './services/ammaActivationService.js';
+import { startSupportSlaWorker, stopSupportSlaWorker } from './services/supportSlaWorker.js';
 
 const PORT = process.env.PORT || 3001;
 
@@ -81,6 +82,7 @@ function startServer() {
         startPayoutSettler();
         startBackingDepositWatcher();
         startAmmaActivationWorker();
+        startSupportSlaWorker();
         // Keeps the certificate NFT contract from archiving (off unless NFT_TTL_KEEPER_ENABLED=true)
         startNftTtlKeeper();
       });
@@ -109,6 +111,7 @@ process.on('SIGINT', async () => {
   stopEmailRetryWorker();
   stopNftTtlKeeper();
   stopDeletionScheduler();
+  stopSupportSlaWorker();
   await stopPushWorker();
   await stopWebPushWorker();
   close();
@@ -121,6 +124,7 @@ process.on('SIGTERM', async () => {
   stopEmailRetryWorker();
   stopNftTtlKeeper();
   stopDeletionScheduler();
+  stopSupportSlaWorker();
   await stopPushWorker();
   await stopWebPushWorker();
   close();

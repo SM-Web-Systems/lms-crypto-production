@@ -262,8 +262,13 @@ test.describe('Payment API', () => {
     }
   });
 
-  test('admin payment analytics endpoint returns summary', async ({ adminPage }) => {
+  test('plain admin cannot read platform payment analytics', async ({ adminPage }) => {
     const response = await adminPage.request.get(`${apiURL}/api/v1/analytics/payments`);
+    expect(response.status()).toBe(403);
+  });
+
+  test('super admin payment analytics endpoint returns summary', async ({ superAdminPage }) => {
+    const response = await superAdminPage.request.get(`${apiURL}/api/v1/analytics/payments`);
     expect(response.ok()).toBeTruthy();
 
     const body = await response.json();

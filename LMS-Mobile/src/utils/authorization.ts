@@ -14,6 +14,13 @@ export function workspacesFor(user: User | null): Workspace[] {
 export function canStudy(user: User | null): boolean {
   return workspacesFor(user).includes('student') && !!user?.permissions?.includes('course.view');
 }
+export type RequesterPermission = 'support.create' | 'support.view_own';
+
+export function canUseRequesterSupport(user: User | null, permission: RequesterPermission): boolean {
+  return !!user && user.deletionStatus !== 'pending_deletion' && canStudy(user)
+    && !!user.permissions?.includes(permission);
+}
+
 export function mobileHome(user: User | null): '/(auth)/sign-in' | '/(student)/dashboard' | '/workspace' | '/account' {
   if (!user) return '/(auth)/sign-in';
   if (user.deletionStatus === 'pending_deletion') return '/account';

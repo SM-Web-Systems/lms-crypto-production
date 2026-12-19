@@ -22,7 +22,13 @@ export function resumeSsoReturn() { paused = false; }
 /** The remembered path when this user may open it, else their home. Reads it once. */
 export function ssoReturnFor(user: User, home: string): string {
   const path = takeSsoReturn();
-  return path && canAccessPath(user, path.split(/[?#]/)[0]) ? path : home;
+  if (!path) return home;
+  const url = new URL(path, 'https://lms.invalid');
+  if (canAccessPath(user, url.pathname)) return path;
+  if (url.pathname === '/student' && url.searchParams.get('invite')) {
+    return '/sign-up?courseInvitationUnavailable=1';
+  }
+  return home;
 }
 
 /** Reads and clears the remembered path. Returns null when it is missing, stale or unsafe. */
@@ -40,6 +46,8 @@ export function takeSsoReturn(now = Date.now()): string | null {
 // First path segments of signed-in app routes (App.tsx). Public and auth pages are never a return target.
 const APP_ROOTS = new Set(['student', 'admin', 'lecturer', 'ta', 'sponsor', 'employer', 'parent', 'teacher', 'settings', 'profile', 'messages', 'forum']);
 
+const SUPPORT_RETURN_PATH = /^\/support\/(?:new|(?:tickets|queue)(?:\/[A-Za-z0-9_-]+)?)\/?$/;
+
 /** Accepts only a path that already is its own normalised same-origin form, so nothing can steer it off-site. */
 function isSafePath(path: string) {
   if (!path.startsWith('/') || /[\\\s]/.test(path)) return false;
@@ -48,5 +56,5 @@ function isSafePath(path: string) {
   return url.origin === 'https://lms.invalid'
     && url.pathname + url.search + url.hash === path
     && /^\/[A-Za-z0-9/_-]*$/.test(url.pathname)
-    && APP_ROOTS.has(url.pathname.split('/')[1]);
+    && (APP_ROOTS.has(url.pathname.split('/')[1]) || SUPPORT_RETURN_PATH.test(url.pathname));
 }

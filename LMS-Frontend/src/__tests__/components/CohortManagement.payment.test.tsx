@@ -23,7 +23,7 @@ const cohort = {
 };
 
 async function openPaidCohort() {
-  render(<CohortManagement courses={[{ id: 'c1', title: 'Test Course', tiersEnabled: 'both' }]} />);
+  render(<CohortManagement ownerOnly courses={[{ id: 'c1', title: 'Test Course', tiersEnabled: 'both' }]} />);
   await userEvent.click(await screen.findByText('Paid Cohort'));
   return screen.findByRole('button', { name: /Create Payment/ });
 }
