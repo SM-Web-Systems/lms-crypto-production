@@ -81,3 +81,29 @@ it('clears a stale "Unable to reach the server" message once saved lessons sync 
   await act(async () => { mockRevision += 1; mockListeners.forEach(listener => listener()); });
   await waitFor(() => expect(screen.queryByText(/Unable to reach the server/)).toBeNull());
 });
+
+it('keeps a saved lesson playing while the list reloads on its 30-second check', async () => {
+  jest.useFakeTimers();
+  try {
+    const {act} = jest.requireActual('@testing-library/react-native');
+    mockLocalUri.mockResolvedValue('file:///docs/lms-offline-media/x/y.mp4');
+    render(<OfflineLearningPanel />);
+    fireEvent.press(screen.getByText('Open saved lessons'));
+    await waitFor(() => expect(screen.getByText('Video: Intro')).toBeTruthy());
+    fireEvent.press(screen.getByText('Video: Intro'));
+    await waitFor(() => expect(screen.getByText('video-player file:///docs/lms-offline-media/x/y.mp4')).toBeTruthy());
+    const calls = mockView.mock.calls.length;
+    // Hold the reload open so the panel is mid-reload when we check it.
+    let finish: (value: unknown) => void = () => undefined;
+    mockView.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await act(async () => { jest.advanceTimersByTime(30_000); });
+    expect(mockView.mock.calls.length).toBe(calls + 1);
+    expect(screen.queryByText('Checking saved lessons…')).toBeNull();
+    expect(screen.getByText('video-player file:///docs/lms-offline-media/x/y.mp4')).toBeTruthy();
+    await act(async () => { finish({courses: [saved], notice: null}); });
+    expect(screen.getByText('video-player file:///docs/lms-offline-media/x/y.mp4')).toBeTruthy();
+  } finally {
+    mockLocalUri.mockReset();
+    jest.useRealTimers();
+  }
+});

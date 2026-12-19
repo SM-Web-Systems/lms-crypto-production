@@ -267,6 +267,11 @@ export class OfflineLearning {
         throw new Error('This lesson is unavailable offline.');
       }
       if (course.pending.some(op => op.itemId === itemId && op.kind === 'complete')) return;
+      // Progress only moves forward on the server, so a milestone at or below one already waiting adds nothing.
+      // Without this, a player that reports the same milestone again (it remounts while the list reloads) filled
+      // the 64-update queue in one play and blocked "Mark lesson complete" until the next sync.
+      if (action.kind === 'progress' && course.pending.some(op => op.itemId === itemId && op.kind === 'progress'
+        && op.progressPercent >= action.progressPercent)) return;
       if (course.pending.length >= 64) throw new Error('Sync pending updates before saving more progress.');
       const {leaseId, contentVersion} = course.pack;
       const operation = {...action, itemId, leaseId, contentVersion, idempotencyKey: this.deps.id()};
