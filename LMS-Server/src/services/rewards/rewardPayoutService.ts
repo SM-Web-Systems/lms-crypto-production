@@ -10,6 +10,7 @@ import { activeDisable, disabledMessage } from '../accountStatusService.js';
  * Pays a verified reward claim from the reward pool to the wallet the learner proved they control.
  * Testnet by default. A mainnet payout moves real funds, so it is refused unless REWARD_MAINNET_PAYOUTS=on AND a
  * per-claim cap and a rolling 24-hour cap are configured (REWARD_PAYOUT_MAX_CLAIM_STROOPS, REWARD_PAYOUT_DAILY_CAP_STROOPS).
+ * The daily cap grows with the number of active learners (see dailyPayoutCap).
  * When the wallet does not exist on the network yet, the payout creates it: the pool pays the
  * 1 XLM minimum reserve on top of the reward, and both count against the budget.
  *
@@ -98,6 +99,28 @@ export function perClaimCapStroops(): bigint | null {
 
 export const overCapMessage = (cap: bigint) =>
   `One payment to your wallet can be at most ${stroopsToXlm(Number(cap)).replace(/\.?0+$/, '')} XLM. Claim that much or less at a time.`;
+
+/** Learners who can earn and claim a reward: student accounts that are not disabled or being deleted. */
+export function activeStudentCount(): number {
+  const row = db.prepare(`SELECT COUNT(DISTINCT u.id) AS n FROM users u
+    JOIN user_roles ur ON ur.user_id = u.id AND ur.role_id = 'role_student'
+    WHERE u.deletion_status IS NULL AND COALESCE(u.account_status, 'active') = 'active'`).get() as { n: number };
+  return row.n;
+}
+
+/**
+ * The rolling 24-hour payout limit. It grows with the number of learners, so that every learner can be paid one full
+ * claim (the per-claim cap plus its network fee) on the same day: a cohort-wide reward is never stuck behind a fixed cap.
+ * REWARD_PAYOUT_DAILY_CAP_STROOPS is the floor. REWARD_PAYOUT_DAILY_CAP_CEILING_STROOPS, when set, is the most it may
+ * grow to, as a backstop against a surge of new accounts.
+ */
+export function dailyPayoutCap(caps: { perClaim: bigint; daily: bigint }): bigint {
+  const scaled = BigInt(activeStudentCount()) * (caps.perClaim + BigInt(PAYOUT_FEE_STROOPS));
+  let cap = scaled > caps.daily ? scaled : caps.daily;
+  const ceiling = positiveStroops('REWARD_PAYOUT_DAILY_CAP_CEILING_STROOPS');
+  if (ceiling && cap > ceiling) cap = ceiling > caps.daily ? ceiling : caps.daily;
+  return cap;
+}
 
 /** null when payouts are not configured; throws when the configuration is unsafe. */
 export function payoutConfiguration() {
@@ -282,7 +305,7 @@ async function sendPayout(cfg: PayoutConfig, claim: { id: string; destination: s
       }
       const day = db.prepare(`SELECT COALESCE(SUM(amount_stroops + activation_stroops + ${PAYOUT_FEE_STROOPS}), 0) AS total FROM reward_claim_payouts
         WHERE network = ? AND status IN ('submitted', 'paid') AND claim_id <> ? AND created_at > ?`).get(cfg.network, claimId, now - DAY_MS) as { total: number };
-      if (BigInt(day.total) + outgoing + BigInt(PAYOUT_FEE_STROOPS) > cfg.caps.daily) {
+      if (BigInt(day.total) + outgoing + BigInt(PAYOUT_FEE_STROOPS) > dailyPayoutCap(cfg.caps)) {
         throw new RewardError('PAYOUT_CAP_EXCEEDED', 'The daily payout limit has been reached. Your claim is saved and can be paid later.', 409);
       }
     }
