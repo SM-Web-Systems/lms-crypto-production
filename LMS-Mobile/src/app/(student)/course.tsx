@@ -17,6 +17,8 @@ import { getErrorMessage } from '@/utils/apiError';
 import { brand } from '@/theme/colors';
 import { useAuth } from '@/context/AuthContext';
 
+const isConnectionError = (message: string) => /^Unable to reach the server|^The request took too long/.test(message);
+
 export default function CourseScreen() {
   const router = useRouter();
   const [courses, setCourses] = useState<Course[]>([]);
@@ -92,7 +94,9 @@ export default function CourseScreen() {
     return (
       <KeyboardAvoid><ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" className="flex-1 bg-neutral-50" contentContainerClassName="p-4">
         {progressError ? <ErrorBanner message={progressError} onRetry={learning.refresh} /> : null}
-        {learning.loading ? <>
+        {/* Wait for server progress before opening a lesson, except with no connection: progress cannot arrive then,
+            and the lesson can still show the copy saved for offline use (its progress syncs when back online). */}
+        {learning.loading && !(learning.error && isConnectionError(learning.error)) ? <>
           {!progressError && !learning.error ? <LoadingView message="Loading lesson progress…" /> : null}
           <Pressable onPress={() => setSelectedMaterial(null)} accessibilityRole="button" className="min-h-[44px] justify-center self-start"><Text className="font-semibold text-neutral-800">Back to materials</Text></Pressable>
         </> : <MaterialViewer
