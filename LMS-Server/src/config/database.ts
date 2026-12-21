@@ -20,6 +20,7 @@ import { helpCenterSchema } from './helpCenterSchema.js';
 import { supportTicketSchema } from './supportTicketSchema.js';
 import { supportDeliverySchema } from './supportDeliverySchema.js';
 import { supportContactSchema } from './supportContactSchema.js';
+import { crmIntegrationSchema } from './crmIntegrationSchema.js';
 import { supportTelemetrySchema } from './supportTelemetrySchema.js';
 import { webPushSchema } from './webPushSchema.js';
 import { offlineLearningSchema } from './offlineLearningSchema.js';
@@ -2043,6 +2044,7 @@ startupMigrations.push(() => db.exec(supportTicketSchema));
 startupMigrations.push(() => db.exec(supportDeliverySchema));
 startupMigrations.push(() => db.exec(supportTelemetrySchema));
 startupMigrations.push(() => db.exec(supportContactSchema));
+startupMigrations.push(() => db.exec(crmIntegrationSchema));
 
 // One transaction owns schema changes, RBAC seeds, and default data. Preflight
 // ran read-only; a failed upgrade must not leave earlier writes committed.

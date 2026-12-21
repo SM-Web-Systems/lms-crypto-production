@@ -7,6 +7,7 @@ import { supportQueueRecipients } from './supportRoutingService.js';
 import { createNotification } from './notificationService.js';
 import { insertOutboxEntry } from './emailService.js';
 import { renderTemplate } from './emailTemplateService.js';
+import { enqueueCrmContact } from './crmTicketSync.js';
 
 export const supportContactType = 'support_contact';
 export const supportContactTopics = [
@@ -96,6 +97,8 @@ export function createSupportContact(input: ReturnType<typeof parseSupportContac
   db.transaction(() => {
     db.prepare(`INSERT INTO support_contact_requests (id, name, email, topic, message)
       VALUES (?, ?, ?, ?, ?)`).run(id, input.name, input.email, input.topic, input.message);
+    // Once the CRM answers public messages (flow 2), staff work them there; emailing admins too would double-answer.
+    if (enqueueCrmContact({ id, ...input }, new Date().toISOString())) return;
     for (const userId of contactStaff()) {
       createNotification({ userId, type: supportContactType, title, body, link: staffLink });
       const user = queryOne<{ email: string }>('SELECT email FROM users WHERE id = ?', [userId]);

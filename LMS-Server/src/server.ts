@@ -17,6 +17,7 @@ import { startPayoutSettler } from './services/rewards/rewardPayoutService.js';
 import { startBackingDepositWatcher } from './services/rewards/backingDepositWatcher.js';
 import { startAmmaActivationWorker } from './services/ammaActivationService.js';
 import { startSupportSlaWorker, stopSupportSlaWorker } from './services/supportSlaWorker.js';
+import { startCrmOutboxWorker, stopCrmOutboxWorker } from './services/crmOutboxWorker.js';
 
 const PORT = process.env.PORT || 3001;
 
@@ -83,6 +84,8 @@ function startServer() {
         startBackingDepositWatcher();
         startAmmaActivationWorker();
         startSupportSlaWorker();
+        // Sends help desk tickets and public contact messages to the CRM (off unless CRM_SYNC_ENABLED=true)
+        startCrmOutboxWorker();
         // Keeps the certificate NFT contract from archiving (off unless NFT_TTL_KEEPER_ENABLED=true)
         startNftTtlKeeper();
       });
@@ -112,6 +115,7 @@ process.on('SIGINT', async () => {
   stopNftTtlKeeper();
   stopDeletionScheduler();
   stopSupportSlaWorker();
+  stopCrmOutboxWorker();
   await stopPushWorker();
   await stopWebPushWorker();
   close();
@@ -125,6 +129,7 @@ process.on('SIGTERM', async () => {
   stopNftTtlKeeper();
   stopDeletionScheduler();
   stopSupportSlaWorker();
+  stopCrmOutboxWorker();
   await stopPushWorker();
   await stopWebPushWorker();
   close();
