@@ -7,6 +7,9 @@ import { supportQueueRecipients } from './supportRoutingService.js';
 import { createNotification } from './notificationService.js';
 import { insertOutboxEntry } from './emailService.js';
 import { renderTemplate } from './emailTemplateService.js';
+import {
+  supportContactEmailCanBeDelivered, supportContactNotificationCanBeDelivered, supportContactType,
+} from './supportContactService.js';
 
 export const supportNotificationType = 'support_ticket';
 export const supportDigestType = 'support_weekly_digest';
@@ -115,6 +118,7 @@ function deliveryStillAllowed(row: Delivery | null): boolean {
 }
 
 export function supportNotificationCanBeDelivered(notificationId: string, notificationType: string): boolean {
+  if (notificationType === supportContactType) return supportContactNotificationCanBeDelivered(notificationId);
   if (notificationType !== supportNotificationType) return true;
   return deliveryStillAllowed(queryOne<Delivery>(
     'SELECT event_id, user_id FROM support_event_deliveries WHERE notification_id = ?', [notificationId],
@@ -131,6 +135,7 @@ export function supportEmailCanBeDelivered(emailOutboxId: number, emailType: str
     const actor = supportActor(user.id);
     return actor.adminTier === 'super-admin' && actor.permissions.has('support.manage') && actor.permissions.has('tenant.manage');
   }
+  if (emailType === supportContactType) return supportContactEmailCanBeDelivered(recipient);
   if (emailType !== supportNotificationType) return true;
   return deliveryStillAllowed(queryOne<Delivery>(
     `SELECT d.event_id, d.user_id FROM support_event_deliveries d JOIN users u ON u.id = d.user_id

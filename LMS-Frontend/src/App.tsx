@@ -44,6 +44,8 @@ const NotificationSettings = React.lazy(() => import('./pages/NotificationSettin
 const SupportNew = React.lazy(() => import('./pages/SupportNew'));
 const MyTickets = React.lazy(() => import('./pages/MyTickets'));
 const SupportQueue = React.lazy(() => import('./pages/SupportQueue'));
+const SupportContactRequests = React.lazy(() => import('./pages/SupportContactRequests'));
+const Contact = React.lazy(() => import('./pages/Contact'));
 const TicketDetail = React.lazy(() => import('./pages/TicketDetail'));
 const AdminDashboard = React.lazy(() => import('./pages/AdminDashboard'));
 const AdminHelpArticles = React.lazy(() => import('./pages/AdminHelpArticles'));
@@ -218,6 +220,7 @@ export function AppRoutes() {
         <Route index element={<HelpCenter />} />
         <Route path="articles/:slug" element={<HelpArticle />} />
       </Route>
+      <Route path="/contact" element={<Contact />} />
       <Route path="/sign-up/*" element={<SignUpRoute />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
@@ -235,6 +238,7 @@ export function AppRoutes() {
       <Route path="/support/tickets/:id" element={<ProtectedRoute><Layout><TicketDetail view="own" /></Layout></ProtectedRoute>} />
       <Route path="/support/queue" element={<ProtectedRoute><Layout><SupportQueue /></Layout></ProtectedRoute>} />
       <Route path="/support/queue/:id" element={<ProtectedRoute><Layout><TicketDetail view="staff" /></Layout></ProtectedRoute>} />
+      <Route path="/support/contact-requests" element={<ProtectedRoute><Layout><SupportContactRequests /></Layout></ProtectedRoute>} />
       <Route path="/profile" element={<ProtectedRoute><Layout><Profile /></Layout></ProtectedRoute>} />
       <Route path="/profile/:userId" element={<ProtectedRoute><Layout><Profile /></Layout></ProtectedRoute>} />
       <Route path="/messages" element={<ProtectedRoute><Layout><Messages /></Layout></ProtectedRoute>} />
