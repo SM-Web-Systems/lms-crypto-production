@@ -4,8 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import app from '../app.js';
 import { db, hashToken } from '../config/database.js';
 import { makeToken } from './helpers/auth.js';
+import { setContentFetcher } from '../services/courseContentService.js';
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); setContentFetcher(null); });
 
 function fixture(textOnly = false) {
   const courseId = randomUUID();
@@ -235,5 +236,43 @@ describe('offline learning API', () => {
       db.exec('DROP TRIGGER reject_offline_receipt');
     }
     expect((await f.sync(a.token, operation)).status).toBe(200);
+  });
+  it('saves text lessons whose reading is an approved GitHub markdown file, and skips one that cannot load', async () => {
+    const f = fixture(true);
+    const tag = randomUUID();
+    const repo = 'https://github.com/sm-web-systems/blockchain-foundations-for-vibe-coding/blob/main/' + tag;
+    const sections = [{id: 'section', title: 'Section', items: [
+      {id: 'gh-lesson', title: 'Introduction to Blockchain', type: 'text', url: repo + '/lesson.md'},
+      {id: 'gh-missing', title: 'Missing file', type: 'text', url: repo + '/missing.md'},
+      {id: 'gh-unapproved', title: 'Other repo', type: 'text', url: 'https://github.com/someone/else/blob/main/lesson.md'},
+      {id: 'lesson-text', title: 'Inline lesson', type: 'text', information: 'Read this offline.'},
+    ]}];
+    db.prepare('UPDATE courses SET sections = ? WHERE id = ?').run(JSON.stringify(sections), f.courseId);
+    const fetcher = vi.fn(async (url: string) => url.endsWith('/missing.md')
+      ? new Response('not found', {status: 404})
+      : new Response('# Blockchain\n\n<script>alert(1)</script>A shared ledger.', {status: 200}));
+    setContentFetcher(fetcher);
+
+    // A learner without access never triggers a GitHub fetch.
+    const outsider = f.learner(false);
+    expect((await f.lease(outsider.token)).status).toBe(403);
+    expect(fetcher).not.toHaveBeenCalled();
+
+    const a = f.learner();
+    const result = await f.lease(a.token);
+    expect(result.status).toBe(200);
+    const lease = result.body.data;
+    const items = lease.course.sections[0].items;
+    expect(items.map((item: {id: string}) => item.id)).toEqual(['gh-lesson', 'lesson-text']);
+    expect(items[0].type).toBe('text');
+    expect(items[0].information).toContain('<h1>Blockchain</h1>');
+    expect(items[0].information).not.toMatch(/script/);
+    expect(fetcher).not.toHaveBeenCalledWith(expect.stringContaining('someone/else'), expect.anything());
+
+    // Finishing the saved GitHub lesson offline syncs like any other saved lesson.
+    const synced = await f.sync(a.token, complete(lease, 'gh-lesson'));
+    expect(synced.status).toBe(200);
+    expect(synced.body.data).toMatchObject({itemId: 'gh-lesson', completedAt: expect.any(String)});
+    expect((await f.sync(a.token, complete(lease, 'gh-unapproved'))).body.error.code).toBe('OFFLINE_ITEM_NOT_APPROVED');
   });
 });

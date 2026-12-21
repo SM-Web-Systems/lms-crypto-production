@@ -90,6 +90,12 @@ export function resolveApprovedRawUrl(courseId: string, url: string): string | n
   return `https://${RAW_HOST}/${source.owner}/${source.repo}/${source.ref.split('/').map(encodeURIComponent).join('/')}/${path}`;
 }
 
+/** The approved raw GitHub markdown file behind a lesson URL, or null when the URL is not one. */
+export function approvedMarkdownUrl(courseId: string, url: string): string | null {
+  const rawUrl = resolveApprovedRawUrl(courseId, url);
+  return rawUrl && /\.(md|markdown)$/i.test(new URL(rawUrl).pathname) ? rawUrl : null;
+}
+
 type Fetcher = (url: string, init: { signal: AbortSignal; redirect: 'error' }) => Promise<Response>;
 let fetcher: Fetcher = (url, init) => fetch(url, init);
 /** Tests replace the network fetch. */
@@ -174,8 +180,8 @@ export async function lessonReading(userId: string, courseId: string, itemId: st
   const entry = findItem(course, itemId);
   if (!entry || (entry.item.type !== 'text' && entry.item.type !== 'link')) throw new CourseContentError(404, 'NOT_FOUND', 'Lesson not found');
   const url = str(entry.item.url);
-  const rawUrl = url ? resolveApprovedRawUrl(courseId, url) : null;
-  if (rawUrl && /\.(md|markdown)$/i.test(new URL(rawUrl).pathname)) {
+  const rawUrl = url ? approvedMarkdownUrl(courseId, url) : null;
+  if (rawUrl) {
     return { itemId, source: 'github' as const, sourceUrl: rawUrl, html: await renderApprovedMarkdown(rawUrl) };
   }
   const information = str(entry.item.information);
