@@ -4,6 +4,9 @@ import { authenticate } from '../middleware/auth.js';
 import { getRequestPermissions } from '../middleware/rbac.js';
 import type { AuthRequest } from '../types/index.js';
 import { supportActor } from '../services/supportAccessService.js';
+import { canHandleSupportContact, listSupportContacts, setSupportContactStatus } from '../services/supportContactService.js';
+import { AppError } from '../middleware/errorHandler.js';
+import { ErrorCodes } from '../types/index.js';
 import {
   assignSupportTicket, createSupportTicket, downloadSupportAttachment, escalateSupportTicket,
   getAssignableSupportStaff, getSupportTicket, listSupportTickets, moveSupportTicket, openSupportPaymentDispute, rateSupportTicket,
@@ -101,6 +104,26 @@ router.use((_req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
 }, authenticate);
+
+function contactStaff(req: AuthRequest): string {
+  const userId = req.user!.userId;
+  if (!canHandleSupportContact(userId, new Set(getRequestPermissions(req)))) {
+    throw new AppError('Contact requests are not available to you', 403, ErrorCodes.FORBIDDEN);
+  }
+  return userId;
+}
+
+router.get('/contact-requests', (req: AuthRequest, res) => {
+  contactStaff(req);
+  const status = option(req.query.status ?? 'open', ['open', 'handled', 'all'] as const, 'Status');
+  res.json({ success: true, data: listSupportContacts(status) });
+});
+
+router.patch('/contact-requests/:id', (req: AuthRequest, res) => {
+  const userId = contactStaff(req);
+  setSupportContactStatus(req.params.id, option(input(req).status, ['open', 'handled'] as const, 'Status'), userId);
+  res.status(204).end();
+});
 
 router.get('/tickets', (req: AuthRequest, res) => {
   const { status, priority, slaRisk, before } = req.query;
