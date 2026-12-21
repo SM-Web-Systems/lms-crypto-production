@@ -12,6 +12,13 @@ import {Button} from './ui/Button';
 import {Card, CardTitle} from './ui/Card';
 import {LessonReading, isHtmlContent} from './LessonReading';
 
+/** "Video: …" / "Audio: …", unless the lesson title already starts with that word (BVC titles do). */
+export function savedLessonLabel(item: {type: string; title: string}) {
+  if (item.type === 'text') return item.title;
+  const kind = item.type === 'video' ? 'Video' : 'Audio';
+  return new RegExp(`^${kind}\\b`, 'i').test(item.title.trim()) ? item.title : `${kind}: ${item.title}`;
+}
+
 const isConnectionError = (message: string) => /^Unable to reach the server|^The request took too long/.test(message);
 
 export function OfflineLearningPanel({courseId}: {courseId?: string}) {
@@ -169,7 +176,7 @@ function SavedLessons({courseId}: {courseId?: string}) {
         <Text accessibilityRole="header" className="font-semibold">{saved.pack.course.title}</Text>
         {saved.pending.length ? <Text>{saved.pending.length} pending updates</Text> : null}
         {saved.pack.course.sections.flatMap(section => section.items).map(item => <Button key={item.id}
-          label={item.type === 'text' ? item.title : `${item.type === 'video' ? 'Video' : 'Audio'}: ${item.title}`} variant="outline" onPress={() => {
+          label={savedLessonLabel(item)} variant="outline" onPress={() => {
             setReadingPercent(0);
             setSelection({courseId: saved.pack.course.id, itemId: item.id});
           }} />)}

@@ -18,6 +18,7 @@ jest.mock('@/components/MaterialViewer',()=>{ const {Text,Pressable}=require('re
   <Pressable onPress={props.onComplete}><Text>Complete lesson</Text></Pressable>
   <Pressable onPress={props.onClose}><Text>Back to materials</Text></Pressable>
 </>};});
+const offline='Unable to reach the server. Check your internet connection and try again.';
 const mockCourse=courseService as jest.Mocked<typeof courseService>;
 const mockProgress=courseCompletionService as jest.Mocked<typeof courseCompletionService>;
 const course={id:'c',title:'Learning',weeks:[
@@ -54,6 +55,15 @@ describe('course weeks and restored progress',()=>{
     fireEvent.press(screen.getByText('Try again'));
     await waitFor(()=>expect(screen.getByText('Resume: 45')).toBeTruthy());
   });
+  it('opens the lesson with no connection instead of waiting for progress that cannot arrive',async()=>{
+    mockProgress.getLessonCompletions.mockRejectedValue(new Error(offline));
+    render(<CourseScreen/>);
+    await waitFor(()=>expect(screen.getByText('Listen')).toBeTruthy());
+    await waitFor(()=>expect(mockProgress.getLessonCompletions).toHaveBeenCalled());
+    fireEvent.press(screen.getByText('Listen'));
+    await waitFor(()=>expect(screen.getByText('Viewing Listen')).toBeTruthy());
+    expect(screen.queryByText('Loading lesson progress…')).toBeNull();
+  });
   it('does not show a failed write as complete and retries it without losing the lesson',async()=>{
     mockProgress.markLessonComplete.mockRejectedValueOnce(new Error('Completion offline'));
     render(<CourseScreen/>);
@@ -74,7 +84,6 @@ describe('course weeks and restored progress',()=>{
 });
 
 describe('course screen while offline',()=>{
-  const offline='Unable to reach the server. Check your internet connection and try again.';
   it('leaves the offline message to the session banner and reloads after reconnecting',async()=>{
     mockSessionError=offline;
     mockCourse.fetchCourses.mockRejectedValueOnce(new Error(offline));
