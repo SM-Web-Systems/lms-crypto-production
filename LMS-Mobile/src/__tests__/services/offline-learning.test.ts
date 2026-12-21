@@ -282,3 +282,18 @@ it('clears an earlier notice once a sync confirms the saved course', async () =>
   await reader.sync();
   expect((await reader.view()).notice).toBeFalsy();
 });
+
+it('does not queue a progress milestone that an earlier pending one already covers', async () => {
+  const f = fixture();
+  const reader = f.create();
+  await reader.setSession('token', false);
+  await reader.setSession('token', true);
+  await reader.download('course');
+  await reader.setSession('token', false);
+  for (let i = 0; i < 70; i++) await reader.queue('course', 'text', {kind: 'progress', positionSeconds: 3, progressPercent: 25});
+  await reader.queue('course', 'text', {kind: 'progress', positionSeconds: 6, progressPercent: 50});
+  await reader.queue('course', 'text', {kind: 'progress', positionSeconds: 4, progressPercent: 25});
+  expect(f.savedCourse()?.pending.map(op => op.kind === 'progress' ? op.progressPercent : 'complete')).toEqual([25, 50]);
+  await reader.queue('course', 'text', {kind: 'complete'});
+  expect(f.savedCourse()?.pending).toHaveLength(3);
+});

@@ -19,7 +19,8 @@ import { setPayoutHorizonForTests, type PayoutHorizon } from '../services/reward
 const HASH = bcrypt.hashSync('password123', 4);
 const pool = Keypair.random();
 const ENV = ['REWARD_STELLAR_NETWORK', 'REWARD_STELLAR_DESTINATION', 'REWARD_PAYOUT_SECRET', 'REWARD_TREASURY_PILOT_TOTAL_STROOPS',
-  'REWARD_MAINNET_PAYOUTS', 'REWARD_PAYOUT_MAX_CLAIM_STROOPS', 'REWARD_PAYOUT_DAILY_CAP_STROOPS'] as const;
+  'REWARD_MAINNET_PAYOUTS', 'REWARD_PAYOUT_MAX_CLAIM_STROOPS', 'REWARD_PAYOUT_DAILY_CAP_STROOPS',
+  'REWARD_PAYOUT_DAILY_CAP_CEILING_STROOPS'] as const;
 let saved: Record<string, string | undefined>;
 
 class FakeHorizon implements PayoutHorizon {
@@ -57,6 +58,8 @@ async function claimAndVerify(l: ReturnType<typeof learner>, amount: string) {
 
 const mainnet = (perClaim: string, daily: string) => Object.assign(process.env, {
   REWARD_STELLAR_NETWORK: 'public', REWARD_MAINNET_PAYOUTS: 'on', REWARD_PAYOUT_MAX_CLAIM_STROOPS: perClaim, REWARD_PAYOUT_DAILY_CAP_STROOPS: daily,
+    // The test database has many learners, which would raise the cap; pin it to the floor.
+    REWARD_PAYOUT_DAILY_CAP_CEILING_STROOPS: daily,
 });
 
 beforeEach(() => {

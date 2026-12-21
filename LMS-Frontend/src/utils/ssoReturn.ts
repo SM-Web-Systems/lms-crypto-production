@@ -22,7 +22,13 @@ export function resumeSsoReturn() { paused = false; }
 /** The remembered path when this user may open it, else their home. Reads it once. */
 export function ssoReturnFor(user: User, home: string): string {
   const path = takeSsoReturn();
-  return path && canAccessPath(user, path.split(/[?#]/)[0]) ? path : home;
+  if (!path) return home;
+  const url = new URL(path, 'https://lms.invalid');
+  if (canAccessPath(user, url.pathname)) return path;
+  if (url.pathname === '/student' && url.searchParams.get('invite')) {
+    return '/sign-up?courseInvitationUnavailable=1';
+  }
+  return home;
 }
 
 /** Reads and clears the remembered path. Returns null when it is missing, stale or unsafe. */

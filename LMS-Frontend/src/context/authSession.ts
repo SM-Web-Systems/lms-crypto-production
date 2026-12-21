@@ -54,8 +54,8 @@ export interface AuthContextType {
   login: (email: string, password: string) => Promise<User>;
   register: (name: string, email: string, password: string) => Promise<User>;
   completeSso: (token: string) => Promise<User>;
-  /** Resolves to AmmaWallet's sign-out address when that session should end too, else null. */
-  logout: () => Promise<string | null>;
+  /** Signs out of the LMS on this browser only (never AmmaWallet). */
+  logout: () => Promise<void>;
   updateUser: (user: User, verifiedToken?: string) => void;
 }
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);

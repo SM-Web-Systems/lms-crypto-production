@@ -28,84 +28,13 @@ import {
 } from 'lucide-react';
 import { shouldOpenVideoInModal } from '../utils/mediaUrl';
 import { ArchivedCourseBanner } from '../components/CourseArchive';
-
-const STORAGE_PREFIX = 'lms:studentCourseView:';
-
-function courseViewStorageKey(userId: string | undefined) {
-  return `${STORAGE_PREFIX}${userId ?? 'anon'}`;
-}
-
-type StoredCourseView = { courseId: string; weekId: string | null };
-
-function readStoredCourseView(userId: string | undefined): StoredCourseView | null {
-  try {
-    const raw = localStorage.getItem(courseViewStorageKey(userId));
-    if (!raw) return null;
-    const j = JSON.parse(raw) as unknown;
-    if (!j || typeof j !== 'object') return null;
-    const courseId = (j as { courseId?: unknown }).courseId;
-    const weekId = (j as { weekId?: unknown }).weekId;
-    if (typeof courseId !== 'string') return null;
-    return {
-      courseId,
-      weekId: typeof weekId === 'string' ? weekId : null,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function weekKeyForCourse(userId: string | undefined, courseId: string) {
-  return `lms:studentCourseWeek:${userId ?? 'anon'}:${courseId}`;
-}
-
-function readLastWeekForCourse(userId: string | undefined, courseId: string): string | null {
-  try {
-    return localStorage.getItem(weekKeyForCourse(userId, courseId));
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredCourseView(userId: string | undefined, courseId: string, weekId: string | null) {
-  try {
-    localStorage.setItem(courseViewStorageKey(userId), JSON.stringify({ courseId, weekId }));
-    if (userId && weekId) {
-      localStorage.setItem(weekKeyForCourse(userId, courseId), weekId);
-    }
-  } catch {
-    /* quota / private mode */
-  }
-}
+import { flatItemsForCourse, readLastWeekForCourse, readStoredCourseView, writeStoredCourseView } from '../utils/studentCoursePath';
 
 function countCourseMaterials(course: Course): number {
   return getCourseWeeks(course).reduce(
     (sum, w) => sum + w.sections.reduce((s, sec) => s + sec.items.length, 0),
     0
   );
-}
-
-function computeCourseProgressPct(course: Course, lastWeekId: string | null): number {
-  const weeks = getCourseWeeks(course);
-  if (weeks.length === 0 || !lastWeekId) return 0;
-  const idx = weeks.findIndex((w) => w.id === lastWeekId);
-  if (idx < 0) return 0;
-  return Math.round(((idx + 1) / weeks.length) * 100);
-}
-
-/** Ordered path through the course (all weeks → sections → items). */
-type CoursePathEntry = { weekId: string; sectionId: string; item: CourseItem };
-
-function flatItemsForCourse(course: Course): CoursePathEntry[] {
-  const out: CoursePathEntry[] = [];
-  for (const w of getCourseWeeks(course)) {
-    for (const sec of w.sections) {
-      for (const item of [...sec.items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) {
-        out.push({ weekId: w.id, sectionId: sec.id, item });
-      }
-    }
-  }
-  return out;
 }
 
 function doneIdsStorageKey(userId: string | undefined, courseId: string) {
@@ -136,13 +65,30 @@ function countDoneInCourse(course: Course, done: Set<string>): number {
   return flatItemsForCourse(course).filter((x) => done.has(x.item.id)).length;
 }
 
-/** Prefer materials completed; fall back to “furthest week” when nothing marked yet. */
-function courseCardProgressPct(course: Course, userId: string | undefined): number {
+type LessonCompletion = { itemId: string; completedAt: string | null };
+
+/**
+ * Merge the server's lesson completions into the done items kept on this device. The server wins: it adds what it
+ * recorded as complete, removes what it says is not, and alone decides quizzes and assignments. Returns `prev` when
+ * nothing changed.
+ */
+function mergeServerCompletions(course: Course, prev: Set<string>, items: LessonCompletion[]): Set<string> {
+  const merged = new Set(prev);
+  for (const entry of flatItemsForCourse(course)) {
+    if (entry.item.type === 'quiz' || entry.item.type === 'assignment') merged.delete(entry.item.id);
+  }
+  for (const item of items) {
+    if (item.completedAt) merged.add(item.itemId);
+    else merged.delete(item.itemId);
+  }
+  const changed = merged.size !== prev.size || [...merged].some((id) => !prev.has(id));
+  return changed ? merged : prev;
+}
+
+function courseCardProgressPct(course: Course, done: Set<string>): number {
   const total = countCourseMaterials(course);
   if (total === 0) return 0;
-  const done = readDoneIds(userId, course.id);
-  if (done.size > 0) return Math.round((countDoneInCourse(course, done) / total) * 100);
-  return computeCourseProgressPct(course, readLastWeekForCourse(userId, course.id));
+  return Math.round((countDoneInCourse(course, done) / total) * 100);
 }
 
 const COURSE_CARD_ACCENTS = [
@@ -193,9 +139,33 @@ const StudentCourse: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const qCourse = searchParams.get('course');
   const qWeek = searchParams.get('week');
+  const qItem = searchParams.get('item');
   const [courses, setCourses] = useState<Course[]>([]);
+  // Done items per course for the course cards. A new browser or phone has nothing saved locally, so the cards
+  // also read the server's completions; without that they showed 0% for a course the learner had finished.
+  const [cardDoneIds, setCardDoneIds] = useState<Record<string, Set<string>>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user?.id || courses.length === 0) return;
+    const userId = user.id;
+    let cancelled = false;
+    setCardDoneIds(Object.fromEntries(courses.map((c) => [c.id, readDoneIds(userId, c.id)])));
+    for (const course of courses) {
+      courseCompletionService.getLessonCompletions(course.id).then((items) => {
+        if (cancelled) return;
+        setCardDoneIds((prev) => {
+          const current = prev[course.id] ?? readDoneIds(userId, course.id);
+          const merged = mergeServerCompletions(course, current, items);
+          if (merged === current && prev[course.id]) return prev;
+          if (merged !== current) writeDoneIds(userId, course.id, merged);
+          return { ...prev, [course.id]: merged };
+        });
+      }).catch(() => undefined);
+    }
+    return () => { cancelled = true; };
+  }, [courses, user?.id]);
 
   const fetchCourses = useCallback(async () => {
     setLoading(true);
@@ -227,7 +197,7 @@ const StudentCourse: React.FC = () => {
    * URL drives screen: no ?course= → course picker only. Valid ?course= → breakdown (bookmarkable).
    */
   useEffect(() => {
-    if (loading || courses.length === 0) return;
+    if (loading || error) return;
 
     if (skipNextUrlSync.current) {
       skipNextUrlSync.current = false;
@@ -248,7 +218,7 @@ const StudentCourse: React.FC = () => {
     if (!courseValid) {
       setSelectedCourseId((prev) => (prev === null ? prev : null));
       setSelectedWeekId((prev) => (prev === null ? prev : null));
-      if (qWeek) {
+      if (qWeek || qItem) {
         setSearchParams(new URLSearchParams(), { replace: true });
       }
       return;
@@ -279,17 +249,18 @@ const StudentCourse: React.FC = () => {
     setSelectedCourseId((prev) => (prev === nextCourseId ? prev : nextCourseId));
     setSelectedWeekId((prev) => (prev === nextWeekId ? prev : nextWeekId));
 
-    const urlWeek = qWeek ?? '';
-    const targetWeek = nextWeekId ?? '';
-    if (qCourse !== nextCourseId || urlWeek !== targetWeek) {
+    const itemId = qWeek === nextWeekId && weeks.find(week => week.id === nextWeekId)?.sections
+      .some(section => section.items.some(item => item.id === qItem)) ? qItem : null;
+    if (qWeek !== nextWeekId || qItem !== itemId) {
       const p = new URLSearchParams();
       p.set('course', nextCourseId);
       if (nextWeekId) p.set('week', nextWeekId);
+      if (itemId) p.set('item', itemId);
       setSearchParams(p, { replace: true });
     }
 
     writeStoredCourseView(user?.id, nextCourseId, nextWeekId);
-  }, [loading, courses, qCourse, qWeek, user?.id, setSearchParams]);
+  }, [loading, error, courses, qCourse, qWeek, qItem, user?.id, setSearchParams]);
 
   const selectedCourse = useMemo(
     () => (selectedCourseId ? courses.find((c) => c.id === selectedCourseId) ?? null : null),
@@ -344,18 +315,11 @@ const StudentCourse: React.FC = () => {
           return same ? prev : next;
         });
         setDoneItemIds((prev) => {
-          const merged = new Set(prev);
+          if (!selectedCourse) return prev;
           // Assessments are authoritative on the server, including old locally checked items.
-          for (const entry of flatPath) {
-            if (entry.item.type === 'quiz' || entry.item.type === 'assignment') merged.delete(entry.item.id);
-          }
-          for (const item of items) {
-            if (item.completedAt) merged.add(item.itemId);
-            else merged.delete(item.itemId);
-          }
-          const changed = merged.size !== prev.size || [...merged].some((id) => !prev.has(id));
-          if (changed) writeDoneIds(user.id, selectedCourseId, merged);
-          return changed ? merged : prev;
+          const merged = mergeServerCompletions(selectedCourse, prev, items);
+          if (merged !== prev) writeDoneIds(user.id, selectedCourseId, merged);
+          return merged;
         });
         setItemProgressMap((prev) => {
           const next: Record<string, { positionSeconds: number; progressPercent: number }> = { ...prev };
@@ -378,7 +342,7 @@ const StudentCourse: React.FC = () => {
     const interval = setInterval(sync, 30_000);
 
     return () => { cancelled = true; clearInterval(interval); };
-  }, [selectedCourseId, user?.id, flatPath]);
+  }, [selectedCourseId, user?.id, selectedCourse]);
 
   useEffect(() => {
     if (!selectedCourse?.id || !selectedWeekId) return;
@@ -387,13 +351,14 @@ const StudentCourse: React.FC = () => {
       return;
     }
     setFocusItemId((prev) => {
+      if (qItem && flatPath.some(entry => entry.item.id === qItem && entry.weekId === selectedWeekId)) return qItem;
       if (prev && flatPath.some((x) => x.item.id === prev && x.weekId === selectedWeekId)) {
         return prev;
       }
       const firstInWeek = flatPath.find((x) => x.weekId === selectedWeekId);
       return firstInWeek?.item.id ?? null;
     });
-  }, [selectedCourse?.id, selectedWeekId, flatPath]);
+  }, [selectedCourse?.id, selectedWeekId, flatPath, qItem]);
 
   const pathIndex = useMemo(() => {
     if (!focusItemId) return -1;
@@ -411,12 +376,14 @@ const StudentCourse: React.FC = () => {
   }, [focusItemId, selectedWeekId]);
 
   const pushCourseWeekToUrl = useCallback(
-    (courseId: string, weekId: string | null) => {
+    (courseId: string, weekId: string | null, itemId?: string) => {
       skipNextUrlSync.current = true;
       const p = new URLSearchParams(searchParams);
       p.set('course', courseId);
       if (weekId) p.set('week', weekId);
       else p.delete('week');
+      if (itemId) p.set('item', itemId);
+      else p.delete('item');
       setSearchParams(p, { replace: false });
       writeStoredCourseView(user?.id, courseId, weekId);
     },
@@ -439,7 +406,7 @@ const StudentCourse: React.FC = () => {
     (weekId: string, focusItemIdOverride?: string | null) => {
       if (!selectedCourseId) return;
       setSelectedWeekId(weekId);
-      pushCourseWeekToUrl(selectedCourseId, weekId);
+      pushCourseWeekToUrl(selectedCourseId, weekId, focusItemIdOverride ?? undefined);
       if (focusItemIdOverride != null && focusItemIdOverride !== '') {
         setFocusItemId(focusItemIdOverride);
         return;
@@ -667,11 +634,12 @@ const StudentCourse: React.FC = () => {
         {courses.map((c, index) => {
           const accent = COURSE_CARD_ACCENTS[index % COURSE_CARD_ACCENTS.length];
           const weeks = getCourseWeeks(c);
-          const pct = courseCardProgressPct(c, user?.id);
+          const cardDone = c.id === selectedCourseId ? doneItemIds : cardDoneIds[c.id] ?? readDoneIds(user?.id, c.id);
+          const pct = courseCardProgressPct(c, cardDone);
           const materials = countCourseMaterials(c);
           const selected = Boolean(selectedCourseId && c.id === selectedCourseId);
           const lastW = readLastWeekForCourse(user?.id, c.id);
-          const doneForCard = countDoneInCourse(c, readDoneIds(user?.id, c.id));
+          const doneForCard = countDoneInCourse(c, cardDone);
           const weekIdx = lastW ? weeks.findIndex((w) => w.id === lastW) : -1;
           const weekLabel =
             weeks.length === 0

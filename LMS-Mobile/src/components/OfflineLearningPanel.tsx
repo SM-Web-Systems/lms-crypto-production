@@ -12,6 +12,13 @@ import {Button} from './ui/Button';
 import {Card, CardTitle} from './ui/Card';
 import {LessonReading, isHtmlContent} from './LessonReading';
 
+/** "Video: …" / "Audio: …", unless the lesson title already starts with that word (BVC titles do). */
+export function savedLessonLabel(item: {type: string; title: string}) {
+  if (item.type === 'text') return item.title;
+  const kind = item.type === 'video' ? 'Video' : 'Audio';
+  return new RegExp(`^${kind}\\b`, 'i').test(item.title.trim()) ? item.title : `${kind}: ${item.title}`;
+}
+
 const isConnectionError = (message: string) => /^Unable to reach the server|^The request took too long/.test(message);
 
 export function OfflineLearningPanel({courseId}: {courseId?: string}) {
@@ -59,7 +66,9 @@ function SavedLessons({courseId}: {courseId?: string}) {
         setLoadingError(null);
         if (data.courses.length) {
           const next = Math.min(...data.courses.map(course => course.deadline)) - Date.now();
-          timer = setTimeout(() => { setView(null); load(); }, Math.max(1, Math.min(30_000, next)));
+          // Recheck the deadline at least every 30 seconds, but keep the current list on screen while it reloads:
+          // clearing it unmounted an open lesson, which stopped a saved audio or video mid-play and sent it back to the start.
+          timer = setTimeout(load, Math.max(1, Math.min(30_000, next)));
         }
       }).catch(error => {
         if (!current()) return;
@@ -69,7 +78,7 @@ function SavedLessons({courseId}: {courseId?: string}) {
     };
     load();
     const foreground = AppState.addEventListener('change', state => {
-      if (state === 'active') { setView(null); load(); }
+      if (state === 'active') load();
     });
     return () => { stopped = true; clearTimeout(timer); foreground.remove(); };
   }, [open, revision]);
@@ -82,7 +91,9 @@ function SavedLessons({courseId}: {courseId?: string}) {
     finally { setBusy(false); }
   }
 
-  const data = view?.revision === revision ? view.data : null;
+  // While the list reloads after a change, keep showing the last one: dropping it unmounted the open lesson,
+  // and a remounted media player reported its progress milestones again.
+  const data = view?.data ?? null;
   const course = data?.courses.find(saved => saved.pack.course.id === selection?.courseId);
   const lesson = course?.pack.course.sections.flatMap(section => section.items).find(item => item.id === selection?.itemId);
   const progress = course?.pack.progress.find(item => item.itemId === lesson?.id);
@@ -165,7 +176,7 @@ function SavedLessons({courseId}: {courseId?: string}) {
         <Text accessibilityRole="header" className="font-semibold">{saved.pack.course.title}</Text>
         {saved.pending.length ? <Text>{saved.pending.length} pending updates</Text> : null}
         {saved.pack.course.sections.flatMap(section => section.items).map(item => <Button key={item.id}
-          label={item.type === 'text' ? item.title : `${item.type === 'video' ? 'Video' : 'Audio'}: ${item.title}`} variant="outline" onPress={() => {
+          label={savedLessonLabel(item)} variant="outline" onPress={() => {
             setReadingPercent(0);
             setSelection({courseId: saved.pack.course.id, itemId: item.id});
           }} />)}
@@ -192,7 +203,7 @@ function SavedMedia({courseId, lesson, startAt, onMilestone, onComplete}: {
     let active = true;
     void offlineMedia.localUri(courseId, lesson.id).then(value => { if (active) setUri(value); }, () => { if (active) setUri(null); });
     return () => { active = false; };
-  }, [courseId, lesson]);
+  }, [courseId, lesson.id]);
   if (uri === undefined) return <Text>Checking the saved file…</Text>;
   if (!uri) return <View className="gap-2">
     <Text>This {lesson.type} was not saved on this phone. Switch to Offline mode and save the course again to play it without a connection.</Text>

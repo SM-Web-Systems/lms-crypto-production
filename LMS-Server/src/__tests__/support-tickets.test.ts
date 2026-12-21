@@ -4,7 +4,7 @@ import Database from 'better-sqlite3';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import app from '../app.js';
-import { db } from '../config/database.js';
+import { db, hashToken } from '../config/database.js';
 import { validateDatabase } from '../config/databaseBootstrap.js';
 import { generateToken } from '../config/jwt.js';
 import { supportTicketSchema, supportTicketTables } from '../config/supportTicketSchema.js';
@@ -41,6 +41,9 @@ function actor(id: string, ...roles: string[]) {
 
 function auth(id: string) {
   const token = generateToken({ userId: id, email: id + '@test.invalid', role: 'student' });
+  // The scenarios fix JavaScript's clock, while SQLite checks session expiry against wall time.
+  db.prepare(`UPDATE active_sessions SET expires_at = datetime('now', '+1 day')
+    WHERE token_hash = ? AND datetime(expires_at) <= datetime('now')`).run(hashToken(token));
   return { Authorization: 'Bearer ' + token };
 }
 
@@ -185,6 +188,8 @@ describe('support reporting', () => {
     vi.setSystemTime(new Date('2026-12-11T09:00:00.000Z'));
     async function visit() {
       const session = (await request(app).post(help + '/sessions').expect(201)).body.data.id as string;
+      // Set the SQLite-generated start time inside the scenario's reporting period.
+      db.prepare('UPDATE support_help_sessions SET started_at = ? WHERE id = ?').run(new Date().toISOString(), session);
       await request(app).post(help + '/sessions/' + session + '/context')
         .set(auth('learner')).send({ courseId: 'alpha' }).expect(204);
       return session;

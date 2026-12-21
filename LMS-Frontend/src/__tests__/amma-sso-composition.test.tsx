@@ -11,7 +11,7 @@ import type { User } from '../types/api';
 
 const walletUser: User = {id:'wallet-user',name:'Wallet learner',email:'wallet@example.invalid',role:'student',walletAddress:null,walletLinkingStatus:'none',workspaces:['student'],defaultWorkspace:'student',permissions:['course.view']};
 const internalUser: User = {...walletUser,id:'internal-user',email:'internal@example.invalid',role:'admin',workspaces:['admin'],defaultWorkspace:'admin'};
-let signOut:(()=>Promise<string|null>)|undefined;
+let signOut:(()=>Promise<void>)|undefined;
 const originalAdapter=api.defaults.adapter;
 const reads: string[] = [];
 // Simulates the API's HttpOnly session cookie: set by login and POST /auth/session, cleared by logout.

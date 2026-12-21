@@ -8,13 +8,14 @@ import { db } from '../config/database.js';
 import { makeToken } from './helpers/auth.js';
 import { claimableStroops, createRewardClaim, verifyRewardClaim } from '../services/rewards/rewardClaimService.js';
 import {
-  ACTIVATION_RESERVE_STROOPS, payRewardClaim, payoutMemo, PayoutSubmitError, resetPayoutQueuesForTests, setPayoutHorizonForTests, stroopsToXlm, PAYOUT_TIMEOUT_S, type PayoutHorizon,
+  ACTIVATION_RESERVE_STROOPS, activeStudentCount, dailyPayoutCap, PAYOUT_FEE_STROOPS, payRewardClaim, payoutMemo, PayoutSubmitError, resetPayoutQueuesForTests, setPayoutHorizonForTests, stroopsToXlm, PAYOUT_TIMEOUT_S, type PayoutHorizon,
 } from '../services/rewards/rewardPayoutService.js';
 
 const HASH = bcrypt.hashSync('password123', 4);
 const pool = Keypair.random();
 const ENV = ['REWARD_STELLAR_NETWORK', 'REWARD_STELLAR_DESTINATION', 'REWARD_PAYOUT_SECRET', 'REWARD_TREASURY_PILOT_TOTAL_STROOPS',
-  'REWARD_MAINNET_PAYOUTS', 'REWARD_PAYOUT_MAX_CLAIM_STROOPS', 'REWARD_PAYOUT_DAILY_CAP_STROOPS'] as const;
+  'REWARD_MAINNET_PAYOUTS', 'REWARD_PAYOUT_MAX_CLAIM_STROOPS', 'REWARD_PAYOUT_DAILY_CAP_STROOPS',
+  'REWARD_PAYOUT_DAILY_CAP_CEILING_STROOPS'] as const;
 let saved: Record<string, string | undefined>;
 
 class FakeHorizon implements PayoutHorizon {
@@ -192,6 +193,8 @@ describe('reward claim payouts (mainnet, guarded)', () => {
   const mainnet = (perClaim = '1000000', daily = '3000000') => Object.assign(process.env, {
     REWARD_STELLAR_NETWORK: 'public', REWARD_MAINNET_PAYOUTS: 'on',
     REWARD_PAYOUT_MAX_CLAIM_STROOPS: perClaim, REWARD_PAYOUT_DAILY_CAP_STROOPS: daily,
+    // The test database has many learners, which would raise the cap; pin it to the floor.
+    REWARD_PAYOUT_DAILY_CAP_CEILING_STROOPS: daily,
   });
 
   it('stays off without the switch or without both caps, and sends nothing', async () => {
@@ -241,6 +244,28 @@ describe('reward claim payouts (mainnet, guarded)', () => {
     const a = verifiedClaim('1000000'), b = verifiedClaim('1000000');
     expect((await payRewardClaim(a.userId, a.claimId)).status).toBe('paid');
     await expect(payRewardClaim(b.userId, b.claimId)).rejects.toThrow(/daily payout limit/);
+  });
+
+  it('grows the daily cap with the number of active learners, up to the ceiling', async () => {
+    const learners = activeStudentCount();
+    const perClaim = 1000000n, fee = BigInt(PAYOUT_FEE_STROOPS);
+    const caps = { perClaim, daily: 2000000n };
+    delete process.env.REWARD_PAYOUT_DAILY_CAP_CEILING_STROOPS;
+    expect(dailyPayoutCap(caps)).toBe(BigInt(learners) * (perClaim + fee) > 2000000n ? BigInt(learners) * (perClaim + fee) : 2000000n);
+    // One more active learner raises it by one claim plus its fee.
+    const id = uuidv4();
+    db.prepare("INSERT INTO users (id, name, email, password_hash, role) VALUES (?, 'Cap learner', ?, 'x', 'student')").run(id, `${id}@test.invalid`);
+    db.prepare("INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES (?, 'role_student')").run(id);
+    expect(activeStudentCount()).toBe(learners + 1);
+    const grown = dailyPayoutCap({ perClaim, daily: 1n });
+    expect(grown).toBe(BigInt(learners + 1) * (perClaim + fee));
+    // The ceiling holds it (there is at least one active learner now, so it would be above 1000), but never below the floor.
+    process.env.REWARD_PAYOUT_DAILY_CAP_CEILING_STROOPS = '1000';
+    expect(dailyPayoutCap({ perClaim, daily: 1n })).toBe(1000n);
+    expect(dailyPayoutCap({ perClaim, daily: 3000n })).toBe(3000n);
+    // A disabled learner does not count.
+    db.prepare("UPDATE users SET account_status = 'disabled' WHERE id = ?").run(id);
+    expect(activeStudentCount()).toBe(learners);
   });
 
   it('counts the wallet activation reserve against the caps', async () => {

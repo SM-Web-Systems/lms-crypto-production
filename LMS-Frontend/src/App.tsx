@@ -8,6 +8,7 @@ import Layout from './components/Layout';
 import Login from './pages/Login';
 import SignUp from './pages/SignUp';
 import Landing from './pages/Landing';
+import CourseEnrolment from './pages/CourseEnrolment';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import RewardClaimReturn from './pages/RewardClaimReturn';
@@ -20,6 +21,7 @@ import { rememberSsoReturn, resumeSsoReturn, ssoReturnFor } from './utils/ssoRet
 import { ToastProvider } from './components/ToastProvider';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { availableWorkspaces, canAccessPath, homeForUser } from './utils/authorization';
+import { signOutToLogin } from './utils/signOut';
 import type { User, Workspace } from './types/api';
 
 // Lazy-loaded pages — split into separate chunks per route
@@ -67,13 +69,12 @@ const TeacherDashboard = React.lazy(() => import('./pages/TeacherDashboard'));
 
 export const AccessDenied: React.FC = () => {
   const { user, logout } = useAuth();
-  const navigate = useNavigate();
   return <div className="p-8 space-y-4" role="alert"><h1 className="text-xl font-bold">Access unavailable</h1>
     <p>Your current access does not include this page. Contact your administrator if you need access.</p>
     <div className="flex flex-wrap items-center gap-4">
       {availableWorkspaces(user).length > 0 && <Link className="font-medium text-accent-teal underline" to={homeForUser(user)}>Return to your workspace</Link>}
       {/* UX-025: a user with no workspace has no Layout, so this is their only way to switch account. */}
-      <button type="button" className="font-medium text-accent-teal underline" onClick={() => { logout(); navigate('/login'); }}>Sign out</button>
+      <button type="button" className="font-medium text-accent-teal underline" onClick={() => { void signOutToLogin(logout); }}>Sign out</button>
     </div></div>;
 };
 
@@ -131,17 +132,18 @@ export const ProtectedRoute: React.FC<{
 const HomeRoute: React.FC = () => {
   const { user, isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
+  const showCatalogue = useLocation().hash === '#topics';
 
   useEffect(() => {
-    if (!isLoading && isAuthenticated && user) {
+    if (!isLoading && isAuthenticated && user && !showCatalogue) {
       navigate(homeForUser(user), { replace: true });
     }
-  }, [isAuthenticated, user, navigate, isLoading]);
+  }, [isAuthenticated, user, navigate, isLoading, showCatalogue]);
 
   if (isLoading) {
     return <LoadingScreen />;
   }
-  if (isAuthenticated && user) {
+  if (isAuthenticated && user && !showCatalogue) {
     return null;
   }
   return <Landing />;
@@ -181,16 +183,29 @@ const SignedOut: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
 export const SignUpRoute: React.FC = () => {
   const { isAuthenticated, user, isLoading } = useAuth();
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  const invite = params.get('invite');
 
   if (isLoading) {
     return <LoadingScreen />;
   }
 
   if (isAuthenticated && user) {
+    if ((invite || params.has('courseInvitationUnavailable')) && !canAccessPath(user, '/student')) {
+      return (
+        <main className="mx-auto max-w-lg space-y-4 px-5 py-12">
+          <h1 className="text-2xl font-bold text-primary-dark">Course invitation</h1>
+          <p>This account has no learner workspace. Sign in with the email address your invitation was sent to, then open the invitation link again.</p>
+          <Link to={homeForUser(user)} className="inline-flex min-h-11 items-center font-semibold text-accent-teal underline">Return to your workspace</Link>
+        </main>
+      );
+    }
+    if (invite) return <Navigate to={'/student?' + new URLSearchParams({ invite })} replace />;
     return <ReturnAfterSignIn user={user} />;
   }
 
-  return <SignedOut><SignUp /></SignedOut>;
+  return <SignedOut><SignUp invite={invite} /></SignedOut>;
 };
 
 /** Every app route. Exported so routing can be tested without the providers in App. */
@@ -198,6 +213,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login/*" element={<LoginRoute />} />
+      <Route path="/enrol" element={<CourseEnrolment />} />
       <Route path="/help" element={<HelpLayout />}>
         <Route index element={<HelpCenter />} />
         <Route path="articles/:slug" element={<HelpArticle />} />

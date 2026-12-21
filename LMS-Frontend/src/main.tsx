@@ -17,6 +17,13 @@ window.addEventListener('vite:preloadError', (event) => {
   window.location.reload()
 })
 
+// Back/Forward can restore a page from the browser's back/forward cache, as it was when the person left
+// it. After sign-out that page would still show their LMS data, so load it again instead: the app then
+// asks the API who is signed in and shows the sign-in page if nobody is.
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) window.location.reload()
+})
+
 // Keep an emailed invitation link until the learner has signed in (sign-up goes through AmmaWallet).
 rememberJoinToken()
 

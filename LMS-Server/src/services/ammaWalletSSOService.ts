@@ -72,14 +72,18 @@ export interface SsoInitiation {
  *
  * @param lmsCallbackUrl  Full HTTPS URL of the LMS /auth/amma-callback endpoint.
  */
-export function buildSsoInitiateUrl(lmsCallbackUrl: string, context?: SsoContext): SsoInitiation {
+export function buildSsoInitiateUrl(
+  lmsCallbackUrl: string, context?: SsoContext, options: { promptLogin?: boolean } = {},
+): SsoInitiation {
   if (!STATE_SECRET) {
     throw new Error("AMMA_SSO_STATE_SECRET is required for SSO state signing");
   }
 
   const state = jwt.sign(
     { purpose: "sso_state", nonce: crypto.randomBytes(16).toString("hex"),
-      ...(context?.client === 'mobile' ? {mobile: context} : context ? {link: context} : {}) },
+      ...(context?.client === 'mobile' ? {mobile: context} : context ? {link: context} : {}),
+      // Recorded in the signed state so the callback knows this attempt must come back with a fresh authTime.
+      ...(options.promptLogin ? {prompt: 'login'} : {}) },
     STATE_SECRET,
     { expiresIn: SSO_STATE_TTL_SECONDS },
   );
@@ -87,7 +91,39 @@ export function buildSsoInitiateUrl(lmsCallbackUrl: string, context?: SsoContext
   const ssoUrl = new URL("/sso/login", AMMA_BASE + "/");
   ssoUrl.searchParams.set("callback", lmsCallbackUrl);
   ssoUrl.searchParams.set("state", state);
+  if (options.promptLogin) ssoUrl.searchParams.set("prompt", "login");
   return { url: ssoUrl.toString(), state };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Optional fresh password at web sign-in (prompt=login + authTime)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** How old AmmaWallet's authTime may be when the LMS checks it. */
+export const FRESH_AUTH_MAX_AGE_SECONDS = 5 * 60;
+/** Clock skew allowed for an authTime slightly in the future. */
+const FRESH_AUTH_FUTURE_SKEW_SECONDS = 60;
+
+/**
+ * AMMA_SSO_PROMPT_LOGIN=true makes web sign-in send prompt=login, so AmmaWallet always asks for the
+ * password (and does not open the wallet), and makes the LMS refuse a verify result whose authTime is
+ * missing or more than 5 minutes old. Off by default. Mobile sign-in and wallet linking are not affected,
+ * and nothing here runs while the app is offline.
+ */
+export function promptLoginEnabled(): boolean {
+  return (process.env.AMMA_SSO_PROMPT_LOGIN || '').trim().toLowerCase() === 'true';
+}
+
+/** True when this (already validated) state was issued with prompt=login. */
+export function stateRequiresFreshLogin(state: string): boolean {
+  try { return verifyStateSignature(state).prompt === 'login'; } catch { return false; }
+}
+
+/** authTime is Unix seconds from AmmaWallet; it must exist and be at most 5 minutes old. */
+export function isFreshAuthTime(authTime: unknown, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
+  if (typeof authTime !== 'number' || !Number.isFinite(authTime)) return false;
+  const age = nowSeconds - authTime;
+  return age <= FRESH_AUTH_MAX_AGE_SECONDS && age >= -FRESH_AUTH_FUTURE_SKEW_SECONDS;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -189,7 +225,7 @@ setInterval(cleanupExpiredJtis, 2 * 60 * 1000).unref();
  * Validate the state JWT returned in the callback.
  * Throws on invalid signature, expiry, wrong purpose, or replay (JTI reuse).
  */
-type StatePayload = { purpose?: string; nonce?: string; mobile?: unknown; link?: unknown };
+type StatePayload = { purpose?: string; nonce?: string; mobile?: unknown; link?: unknown; prompt?: unknown };
 
 function verifyStateSignature(state: string): StatePayload {
   if (!STATE_SECRET) throw new Error('AMMA_SSO_STATE_SECRET is required for SSO state checks');
@@ -241,6 +277,8 @@ export interface AmmaWalletSSOUser {
   isEmailVerified:      boolean;
   mainnetWalletAddress: string | null; // Stellar public key if user has an active mainnet wallet
   testnetWalletAddress?: string | null;
+  /** Unix seconds of the password entry; AmmaWallet sends it only for a prompt=login sign-in. */
+  authTime?: number;
 }
 
 export function ssoWalletConfig(): { network: 'mainnet' | 'testnet'; issuer: string | null } {
