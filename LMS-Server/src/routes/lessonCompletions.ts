@@ -11,7 +11,7 @@ import { awardSuperStudentIfEligible } from '../services/earnedRoleService.js';
  *   — student: own completions; admin/lecturer: all (or ?userId= filtered)
  */
 
-import { Router, Response } from 'express';
+import { Router, Response, type NextFunction } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { authenticate } from '../middleware/auth.js';
 import { requireCourseScope, getUserPermissions } from '../middleware/rbac.js';
@@ -23,7 +23,9 @@ import { findSectionForItem, parseFlatSections } from '../utils/courseHelpers.js
 import { createNotification } from '../services/notificationService.js';
 import { produceOutboxEvent, processPendingEvents } from '../services/rewards/rewardEligibilityService.js';
 import { isCourseCompleteForReward } from '../services/courseCompletionService.js';
-import { OfflineLearningError, inspectOfflineLease, issueOfflineLease, syncOfflineProgress } from '../services/offlineLearningService.js';
+import {
+  OfflineLearningError, inspectOfflineLease, issueOfflineLease, prepareOfflineReadings, syncOfflineProgress,
+} from '../services/offlineLearningService.js';
 import logger from '../utils/logger.js';
 import rateLimit from 'express-rate-limit';
 
@@ -141,8 +143,16 @@ function offlineResponse(res: Response, work: () => unknown) {
   }
 }
 
-router.post('/courses/:courseId/offline-lease', authenticate, (req: AuthRequest, res: Response) => {
-  offlineResponse(res, () => issueOfflineLease(req.user!, (req as AuthRequest).authToken!, req.params.courseId));
+router.post('/courses/:courseId/offline-lease', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  const token = (req as AuthRequest).authToken!;
+  try {
+    // GitHub readings are fetched (or read from the content cache) before the lease transaction, which must stay synchronous.
+    const readings = await prepareOfflineReadings(req.user!, token, req.params.courseId).catch((error: unknown) => {
+      if (error instanceof OfflineLearningError) return new Map<string, string>();
+      throw error;
+    });
+    offlineResponse(res, () => issueOfflineLease(req.user!, token, req.params.courseId, readings));
+  } catch (error) { next(error); }
 });
 
 router.get('/courses/:courseId/offline-lease/:leaseId', authenticate, (req: AuthRequest, res: Response) => {

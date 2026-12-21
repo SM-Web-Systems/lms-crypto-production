@@ -5,10 +5,13 @@ import type { JWTPayload } from '../types/index.js';
 import { parseFlatSections } from '../utils/courseHelpers.js';
 import { canAccessCourse } from './courseAccessService.js';
 import { disableInEffectSql } from './accountStatusService.js';
+import { approvedMarkdownUrl, renderApprovedMarkdown } from './courseContentService.js';
 
 /** Approved by the product owner on 22 Nov 2026: a saved course stays usable for up to 14 days offline. */
 const maxLeaseSeconds = 14 * 86_400;
 const maxPackageBytes = 512 * 1024;
+/** Extra room for text lessons whose reading is an approved GitHub markdown file (rendered on the server). */
+const maxReadingBytes = 1536 * 1024;
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -109,7 +112,47 @@ type OfflineItem =
   | {id: string; type: 'text'; title: string; description?: string; information: string}
   | {id: string; type: 'video' | 'audio'; title: string; description?: string; information?: string; fileUrl: string; youtubeId?: string};
 
-function offlineSections(course: CourseRow) {
+/**
+ * Rendered readings for text lessons that link to an approved GitHub markdown file (the BVC lessons do).
+ * Those lessons have no inline text, so without this they were left out of the package and could not be
+ * opened offline. A reading that cannot be loaded is skipped rather than failing the whole save, and
+ * readings stop being added once they reach maxReadingBytes.
+ */
+export async function prepareOfflineReadings(actor: JWTPayload, token: string, courseId: string) {
+  policy(courseId);
+  const {course} = currentCourse(actor, token, courseId, Date.now());
+  const wanted = githubTextLessons(course);
+  const readings = new Map<string, string>();
+  let bytes = 0;
+  for (let start = 0; start < wanted.length; start += 4) {
+    const batch = await Promise.all(wanted.slice(start, start + 4).map(({id, rawUrl}) => renderApprovedMarkdown(rawUrl)
+      .then(html => ({id, html}), () => null)));
+    for (const reading of batch) {
+      if (!reading || !reading.html.trim()) continue;
+      const size = Buffer.byteLength(reading.html);
+      if (bytes + size > maxReadingBytes) continue;
+      bytes += size;
+      readings.set(reading.id, reading.html);
+    }
+  }
+  return readings;
+}
+
+function githubTextLessons(course: CourseRow) {
+  return parseFlatSections(course.sections).flatMap(section => Array.isArray(section?.items) ? section.items : [])
+    .flatMap(item => {
+      if (!item || item.type !== 'text' || typeof item.id !== 'string' || typeof item.url !== 'string') return [];
+      const rawUrl = approvedMarkdownUrl(course.id, item.url);
+      return rawUrl ? [{id: item.id, rawUrl}] : [];
+    });
+}
+
+/** Every GitHub-backed text lesson counts as saved when checking which lessons an offline update may name. */
+function approvedReadingPlaceholders(course: CourseRow) {
+  return new Map(githubTextLessons(course).map(({id}) => [id, 'reading'] as const));
+}
+
+function offlineSections(course: CourseRow, readings: ReadonlyMap<string, string>) {
   const sections = parseFlatSections(course.sections).filter(section => section && typeof section.id === 'string'
     && typeof section.title === 'string' && Array.isArray(section.items));
   const counts = new Map<string, number>();
@@ -126,8 +169,10 @@ function offlineSections(course: CourseRow) {
         || typeof item.title !== 'string' || counts.get(item.id) !== 1) return [];
       const description = typeof item.description === 'string' ? item.description : undefined;
       if (item.type === 'text') {
-        return typeof item.information === 'string' && item.information.trim().length > 0
-          ? [{id: item.id, type: 'text', title: item.title, description, information: item.information}] : [];
+        // The same order as the online reading: an approved GitHub file first, else the lesson's inline text.
+        const information = readings.get(item.id) ?? item.information;
+        return typeof information === 'string' && information.trim().length > 0
+          ? [{id: item.id, type: 'text', title: item.title, description, information}] : [];
       }
       if (item.type === 'video' || item.type === 'audio') {
         const media = offlineMedia(item as unknown as Record<string, unknown>);
@@ -143,12 +188,14 @@ function offlineSections(course: CourseRow) {
 
 const progressFields = 'item_id AS itemId, completed_at AS completedAt, progress_pct AS progressPct, last_position_s AS lastPositionS';
 
-export function issueOfflineLease(actor: JWTPayload, token: string, courseId: string) {
+export function issueOfflineLease(
+  actor: JWTPayload, token: string, courseId: string, readings: ReadonlyMap<string, string> = new Map(),
+) {
   return db.transaction(() => {
     const now = Date.now();
     const ttl = policy(courseId);
     const {course, sessionHash, contentVersion} = currentCourse(actor, token, courseId, now);
-    const sections = offlineSections(course);
+    const sections = offlineSections(course, readings);
     if (sections.length === 0) {
       throw new OfflineLearningError(409, 'OFFLINE_NO_CONTENT', 'This course has no lessons that can be saved for offline use.');
     }
@@ -185,7 +232,9 @@ export function issueOfflineLease(actor: JWTPayload, token: string, courseId: st
       course: {id: course.id, title: course.title, sections},
       progress,
     };
-    if (Buffer.byteLength(JSON.stringify(result)) > maxPackageBytes) {
+    const readingBytes = sections.flatMap(section => section.items)
+      .reduce((total, item) => total + (item.type === 'text' && readings.has(item.id) ? Buffer.byteLength(item.information) : 0), 0);
+    if (Buffer.byteLength(JSON.stringify(result)) > maxPackageBytes + readingBytes) {
       throw new OfflineLearningError(413, 'OFFLINE_PACKAGE_TOO_LARGE', 'This course exceeds the offline storage limit.');
     }
     return result;
@@ -243,7 +292,9 @@ export function syncOfflineProgress(
     if (operation.contentVersion !== lease.content_version) {
       throw new OfflineLearningError(409, 'OFFLINE_CONTENT_CHANGED', 'The course changed. Refresh its offline content.');
     }
-    const section = offlineSections(course).find(section => section.items.some(item => item.id === operation.itemId));
+    // A GitHub-backed text lesson is in the package without its reading being fetched again here.
+    const section = offlineSections(course, approvedReadingPlaceholders(course))
+      .find(section => section.items.some(item => item.id === operation.itemId));
     if (!section) {
       throw new OfflineLearningError(403, 'OFFLINE_ITEM_NOT_APPROVED', 'This lesson is unavailable offline.');
     }

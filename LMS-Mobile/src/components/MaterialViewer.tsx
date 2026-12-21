@@ -13,7 +13,7 @@ import { LessonYouTube } from './LessonYouTube';
 import { LessonReading, isHtmlContent } from './LessonReading';
 import { createPlayTracker, lessonContentService, type PlaySource } from '@/services/lessonContentService';
 import { offlineMedia } from '@/services/offlineMedia';
-import { supportsOfflineLearning } from '@/services/offlineLearningNative';
+import { offlineLearning, supportsOfflineLearning } from '@/services/offlineLearningNative';
 import { LessonQuiz } from './LessonQuiz';
 import { LessonAssignment } from './LessonAssignment';
 import { Button } from './ui/Button';
@@ -29,19 +29,44 @@ function ResourcePreview({ url, headers }: { url: string; headers?: Record<strin
   </View>;
 }
 
-/** A text lesson from a URL: the server's formatted copy when it has one (approved GitHub markdown), else the page itself. */
+type ReadingState = { html: string; saved?: boolean } | 'loading' | 'fallback' | 'offline';
+const isConnectionError = (message: string) => /^Unable to reach the server|^The request took too long/.test(message);
+
+/** This lesson's text from a course saved for offline use on this phone, if there is one. */
+async function savedReading(courseId: string, itemId: string): Promise<string | null> {
+  if (!supportsOfflineLearning) return null;
+  const { courses } = await offlineLearning.view();
+  const lesson = courses.find(saved => saved.pack.course.id === courseId)?.pack.course.sections
+    .flatMap(section => section.items).find(item => item.id === itemId);
+  return lesson?.type === 'text' && lesson.information.trim() ? lesson.information : null;
+}
+
+/**
+ * A text lesson from a URL: the server's formatted copy when it has one (approved GitHub markdown), else the page itself.
+ * With no connection it shows the copy saved for offline use, or says how to get one, instead of a WebView error page.
+ */
 function ServerReading({ courseId, itemId, url }: { courseId: string; itemId: string; url: string }) {
-  const [state, setState] = useState<{ html: string } | 'loading' | 'fallback'>('loading');
+  const [state, setState] = useState<ReadingState>('loading');
   useEffect(() => {
     let cancelled = false;
     lessonContentService.getReading(courseId, itemId)
       .then((reading) => { if (!cancelled) setState({ html: reading.html }); })
-      .catch(() => { if (!cancelled) setState('fallback'); });
+      .catch(async (error: unknown) => {
+        const offline = isConnectionError(getErrorMessage(error, ''));
+        const saved = offline ? await savedReading(courseId, itemId).catch(() => null) : null;
+        if (!cancelled) setState(saved ? { html: saved, saved: true } : offline ? 'offline' : 'fallback');
+      });
     return () => { cancelled = true; };
   }, [courseId, itemId]);
   if (state === 'loading') return <Text>Loading reading…</Text>;
   if (state === 'fallback') return <ResourcePreview url={toReadableResourceUrl(url)} />;
-  return <LessonReading content={state.html} />;
+  if (state === 'offline') return <ErrorBanner message={supportsOfflineLearning
+    ? 'This reading needs a connection. To read it offline, connect and use "Save course for offline use", then open it from Offline lessons.'
+    : 'This reading needs a connection. Connect and try again.'} />;
+  return <View className="gap-2">
+    {state.saved ? <Text className="text-xs text-neutral-500">Showing the copy saved on this phone.</Text> : null}
+    <LessonReading content={state.html} />
+  </View>;
 }
 
 /** The copy of this lesson saved in Offline mode, if any. */
