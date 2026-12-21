@@ -124,6 +124,18 @@ describe('UserRoleManager', () => {
     expect(screen.getByText('Carol Lecturer')).toBeTruthy();
   });
 
+  it('prefills the search from ?search= (the CRM "Find in LMS" link)', async () => {
+    window.history.pushState({}, '', '/admin/users?search=bob');
+    try {
+      renderComponent();
+      await waitFor(() => expect(screen.getByText('Bob Student')).toBeTruthy());
+      expect(screen.getByLabelText('Search users')).toHaveValue('bob');
+      expect(screen.queryByText('Alice Admin')).toBeNull();
+    } finally {
+      window.history.pushState({}, '', '/');
+    }
+  });
+
   // URM-02: Client-side search filters users by name or email
   it('URM-02: search filters user list by name or email', async () => {
     const user = userEvent.setup();

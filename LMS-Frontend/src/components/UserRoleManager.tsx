@@ -47,7 +47,8 @@ export function UserRoleManager() {
   const panelHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const [listState, setListState] = useState<LoadState>('idle');
   const [listError, setListError] = useState('');
-  const [search, setSearch] = useState('');
+  // ?search= prefills the directory search (the CRM's "Find in LMS" link sends an email address).
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get('search')?.trim().slice(0, 200) ?? '');
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'disabled' | 'scheduled'>('');
 
