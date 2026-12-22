@@ -59,7 +59,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.4.5",
     "globals": "^17.15.0",
-    "jsdom": "^25.0.1",
+    "jsdom": "^31.3.0",
     "postcss": "^8.4.32",
     "rollup-plugin-visualizer": "^6.0.11",
     "size-limit": "^14.3.0",

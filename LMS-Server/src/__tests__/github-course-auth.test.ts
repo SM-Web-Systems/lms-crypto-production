@@ -96,13 +96,18 @@ describe('GitHub creator connection', () => {
     const creator = user('lecturer');
     const other = user('lecturer');
     await request(app).post(`${API}/link`).set('Authorization', `Bearer ${learner.token}`).expect(403);
+    const unlinked = await request(app).get(`${API}/repositories?installationId=100`)
+      .set('Authorization', `Bearer ${creator.token}`).expect(409);
+    expect(unlinked.body.error.code).toBe('GITHUB_RECONNECT_REQUIRED');
     const link = await startLink(creator.token);
     await request(app).get(`${API}/callback`).query({ state: link.state, code: 'synthetic-code' })
-      .set('Cookie', link.cookie).set('Authorization', `Bearer ${other.token}`).expect(403);
+      .set('Cookie', link.cookie).set('Authorization', `Bearer ${other.token}`)
+      .expect(303).expect('Location', `${SITE}/profile?github=failed`);
     expect(provider).not.toHaveBeenCalled();
     const signIn = await request(app).get(`${API}/login`).expect(302);
     await request(app).get(`${API}/callback`).query({
       state: new URL(signIn.headers.location).searchParams.get('state'), code: 'synthetic-login',
-    }).set('Cookie', cookie(signIn, 'lms_github_oauth')).expect(401);
+    }).set('Cookie', cookie(signIn, 'lms_github_oauth')).expect(303).expect('Location', `${SITE}/login?github=failed`)
+      .expect(response => expect(response.headers['set-cookie']?.join(';') ?? '').not.toContain('lms_session='));
   });
 });

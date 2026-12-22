@@ -120,6 +120,11 @@ const Login: React.FC = () => {
           {searchParams.get('github') === 'cancelled' && (
             <p role="status" className="text-sm text-neutral-600">GitHub sign-in was cancelled.</p>
           )}
+          {searchParams.get('github') === 'failed' && (
+            <p role="alert" className="text-sm text-red-700">
+              GitHub sign-in only works for course creators who have linked GitHub in their profile. Sign in with AmmaWallet instead.
+            </p>
+          )}
 
           <p className="text-center text-sm text-gray-600">
             Don&apos;t have an account?{' '}
