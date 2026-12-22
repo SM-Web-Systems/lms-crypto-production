@@ -165,6 +165,16 @@ function TicketDetailContent({ id, view }: { id: string; view: TicketView }) {
           <option value="">Choose a rating</option>{[1, 2, 3, 4, 5].map(value => <option key={value} value={value}>{value} of 5</option>)}</select></label>
         <button className={button} disabled={busy}>Save rating</button>
       </form>}
+      {!staff && ticket.actions.status.length > 0 && <section className={panel} aria-labelledby="ticket-resolution">
+        <h2 id="ticket-resolution" className="text-xl font-semibold">{ticket.actions.status.includes('closed') ? 'Finished with this ticket?' : 'Has your problem been solved?'}</h2>
+        <p>{ticket.actions.status.includes('closed')
+          ? 'Closing the ticket ends the conversation. You can still rate your support afterwards.'
+          : 'If you no longer need help, mark the ticket as solved. You can still reply to reopen it for seven days.'}</p>
+        <button type="button" className={button} disabled={busy} onClick={() => void run(() =>
+          supportService.updateStatus(id, ticket.actions.status[0], 'own'),
+          ticket.actions.status[0] === 'closed' ? 'Ticket closed.' : 'Ticket marked as solved.')}>
+          {ticket.actions.status[0] === 'closed' ? 'Close ticket' : 'Mark as solved'}</button>
+      </section>}
       {staff && <section className={panel} aria-labelledby="staff-ticket-actions">
         <h2 id="staff-ticket-actions" className="text-xl font-semibold">Staff actions</h2>
         {ticket.actions.status.length > 0 && <form className="flex flex-wrap items-end gap-3" onSubmit={event => {

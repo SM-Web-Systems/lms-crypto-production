@@ -24,7 +24,7 @@ jest.mock('@/services/courseService', () => ({
 }));
 jest.mock('@/lib/api', () => ({
   __esModule: true,
-  default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), defaults: { baseURL: 'http://127.0.0.1:3001/api/v1' } },
+  default: { get: jest.fn(), post: jest.fn(), put: jest.fn(), patch: jest.fn(), defaults: { baseURL: 'http://127.0.0.1:3001/api/v1' } },
   getAuthToken: jest.fn(),
   reportUnauthorized: jest.fn(),
 }));
@@ -56,6 +56,7 @@ const success = (data: unknown) => ({ data: { success: true, data } });
 const get = jest.mocked(api.get);
 const post = jest.mocked(api.post);
 const put = jest.mocked(api.put);
+const patch = jest.mocked(api.patch);
 let reply: string | undefined;
 
 beforeEach(() => {
@@ -268,4 +269,22 @@ it('discards the downloaded attachment if the requester session changes', async 
     .rejects.toThrow('Sign in again to download this attachment.');
   expect(Sharing.shareAsync).not.toHaveBeenCalled();
   expect(FileSystem.deleteAsync).toHaveBeenCalledWith('file:///cache/support-msg-evidence.pdf', { idempotent: true });
+});
+
+it('lets the requester mark an open ticket solved and refreshes it', async () => {
+  let solved = false;
+  get.mockImplementation(async path => {
+    if (path === '/support/tickets/ticket-1') return success({
+      ...ticket, status: solved ? 'resolved' : 'in_progress',
+      actions: { reply: true, rate: solved, status: solved ? ['closed'] : ['resolved'] }, messages: [],
+    });
+    return success({});
+  });
+  patch.mockReset().mockImplementation(async () => { solved = true; return success({}); });
+  renderSupport('/help/tickets/ticket-1');
+  fireEvent.press(await findButton('Mark as solved'));
+  await waitFor(() => expect(patch).toHaveBeenCalledWith(
+    '/support/tickets/ticket-1/status', { status: 'resolved' }, { params: { view: 'own' } }));
+  expect(await findButton('Close ticket')).toBeTruthy();
+  expect(screen.getByText('Rate your support')).toBeTruthy();
 });

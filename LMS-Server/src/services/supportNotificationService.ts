@@ -39,7 +39,13 @@ function messageFor(event: Event) {
     const audience = event.actor_side === 'requester' ? 'staff' : 'own';
     return { audience, body: 'A support ticket has a new reply.' } as const;
   }
-  if (event.type === 'status_changed' && event.actor_side !== 'requester') {
+  if (event.type === 'status_changed' && event.actor_side === 'requester') {
+    // Reopening is announced by the reply that causes it; only a requester's own resolve or close needs a notice.
+    if (event.to_value === 'resolved') return { audience: 'staff', body: 'The requester marked a support ticket as solved.' } as const;
+    if (event.to_value === 'closed') return { audience: 'staff', body: 'The requester closed a support ticket.' } as const;
+    return null;
+  }
+  if (event.type === 'status_changed') {
     return { audience: 'own', body: event.to_value === 'resolved'
       ? 'A support ticket was resolved. You can rate the support you received.'
       : 'A support ticket has a status update.' } as const;
