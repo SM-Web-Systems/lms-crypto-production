@@ -99,7 +99,7 @@
     "yaml@2.6.0": "2.9.0",
     "postcss": "8.5.31",
     "ajv": "8.20.0",
-    "postcss-selector-parser": "7.1.6",
+    "postcss-selector-parser": "7.1.8",
     "expo-router": {
       "query-string": "$query-string",
       "semver": "7.8.6"
