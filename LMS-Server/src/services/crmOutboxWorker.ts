@@ -3,8 +3,9 @@ import { execute, query } from '../config/database.js';
 import logger from '../utils/logger.js';
 import { crmConfig, crmIntakePath, sha256Hex, signCanonical } from './crmSigning.js';
 import { isWriterHoldActive } from './writerHold.js';
+import { notifySupportContactStaff } from './supportContactService.js';
 
-type OutboxRow = { id: number; kind: string; idempotency_key: string; body: string; attempts: number; created_at: string };
+type OutboxRow = { id: number; kind: string; ref_id: string; idempotency_key: string; body: string; attempts: number; created_at: string };
 export type CrmOutboxResult = { sent: number; retried: number; rejected: number; failed: number; skipped?: string };
 
 const minute = 60_000;
@@ -14,6 +15,16 @@ const giveUpAfter = 3 * 24 * 60 * minute;
 const batch = 20; // the CRM allows 30 requests a minute; one batch per minute stays under it
 let timer: ReturnType<typeof setInterval> | null = null;
 let running = false;
+
+/** The CRM will never take this public message, so fall back to the normal admin notification and email. */
+function fallBackToStaff(row: OutboxRow): void {
+  if (row.kind !== 'lms-contact') return;
+  try {
+    notifySupportContactStaff(row.ref_id);
+  } catch (err) {
+    logger.error({ err, module: 'crm-outbox', outboxId: row.id }, 'Could not notify staff of an undelivered contact message');
+  }
+}
 
 function retryAt(row: OutboxRow, now: number, immediate: boolean): string | null {
   if (now - Date.parse(row.created_at) >= giveUpAfter) return null;
@@ -66,7 +77,7 @@ export async function processCrmOutbox(now = Date.now()): Promise<CrmOutboxResul
     // Recover rows a crashed run left claimed.
     execute(`UPDATE crm_outbox SET status = 'pending' WHERE status = 'sending' AND next_attempt_at < ?`,
       [new Date(now - 10 * minute).toISOString()]);
-    const rows = query<OutboxRow>(`SELECT id, kind, idempotency_key, body, attempts, created_at FROM crm_outbox
+    const rows = query<OutboxRow>(`SELECT id, kind, ref_id, idempotency_key, body, attempts, created_at FROM crm_outbox
       WHERE status = 'pending' AND next_attempt_at <= ? ORDER BY id LIMIT ?`, [at, batch]);
     for (const row of rows) {
       if (!execute(`UPDATE crm_outbox SET status = 'sending', next_attempt_at = ? WHERE id = ? AND status = 'pending'`, [at, row.id])) continue;
@@ -86,6 +97,7 @@ export async function processCrmOutbox(now = Date.now()): Promise<CrmOutboxResul
       if ([400, 401, 403, 413, 422].includes(status)) {
         execute(`UPDATE crm_outbox SET status = 'rejected', attempts = attempts + 1, last_error = ? WHERE id = ?`, [error, row.id]);
         logger.error({ module: 'crm-outbox', outboxId: row.id, kind: row.kind, status, code }, 'CRM refused a help desk message; not retrying');
+        fallBackToStaff(row);
         result.rejected += 1;
         continue;
       }
@@ -94,6 +106,7 @@ export async function processCrmOutbox(now = Date.now()): Promise<CrmOutboxResul
       if (next === null) {
         execute(`UPDATE crm_outbox SET status = 'failed', attempts = attempts + 1, last_error = ? WHERE id = ?`, [error, row.id]);
         logger.error({ module: 'crm-outbox', outboxId: row.id, kind: row.kind, status }, 'CRM delivery gave up after 3 days');
+        fallBackToStaff(row);
         result.failed += 1;
       } else {
         execute(`UPDATE crm_outbox SET status = 'pending', attempts = attempts + 1, next_attempt_at = ?, last_error = ? WHERE id = ?`,

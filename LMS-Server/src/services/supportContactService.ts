@@ -86,27 +86,36 @@ function staffUrl(): string {
 }
 
 /**
- * Store a signed-out contact request and notify system-queue staff in the same transaction.
- * External text never contains the sender's name, address or message.
+ * Tell everyone who works the system queue that a signed-out message is waiting. Safe to call twice for one message:
+ * each person's email is keyed to the message, so they are never emailed twice. External text never contains the
+ * sender's name, address or message.
  */
-export function createSupportContact(input: ReturnType<typeof parseSupportContact>): { id: string } {
-  const id = uuidv4();
+export function notifySupportContactStaff(id: string): void {
   const body = 'A new signed-out support request is waiting. Sign in to the LMS to read it.';
   const template = renderTemplate('support-ticket-update', { message: body, ticketUrl: staffUrl() });
   const title = 'New support request';
+  for (const userId of contactStaff()) {
+    const user = queryOne<{ email: string }>('SELECT email FROM users WHERE id = ?', [userId]);
+    const key = `support-contact:${id}:${userId}`;
+    if (queryOne('SELECT 1 FROM email_outbox WHERE idempotency_key = ?', [key])) continue;
+    createNotification({ userId, type: supportContactType, title, body, link: staffLink });
+    if (user?.email) {
+      insertOutboxEntry(supportContactType, user.email, template?.subject ?? title,
+        template?.html ?? `<p>${body}</p>`, key);
+    }
+  }
+}
+
+/** Store a signed-out contact request and notify system-queue staff in the same transaction. */
+export function createSupportContact(input: ReturnType<typeof parseSupportContact>): { id: string } {
+  const id = uuidv4();
   db.transaction(() => {
     db.prepare(`INSERT INTO support_contact_requests (id, name, email, topic, message)
       VALUES (?, ?, ?, ?, ?)`).run(id, input.name, input.email, input.topic, input.message);
     // Once the CRM answers public messages (flow 2), staff work them there; emailing admins too would double-answer.
+    // If the CRM later refuses or gives up on the message, the outbox worker calls notifySupportContactStaff instead.
     if (enqueueCrmContact({ id, ...input }, new Date().toISOString())) return;
-    for (const userId of contactStaff()) {
-      createNotification({ userId, type: supportContactType, title, body, link: staffLink });
-      const user = queryOne<{ email: string }>('SELECT email FROM users WHERE id = ?', [userId]);
-      if (user?.email) {
-        insertOutboxEntry(supportContactType, user.email, template?.subject ?? title,
-          template?.html ?? `<p>${body}</p>`, `support-contact:${id}:${userId}`);
-      }
-    }
+    notifySupportContactStaff(id);
   }).immediate();
   return { id };
 }
