@@ -29,6 +29,7 @@ import { archiveCourseHandler, restoreCourseHandler } from '../controllers/cours
 import { authenticate } from '../middleware/auth.js';
 import { requirePermission, requireCourseScope, requireCourseManagementScope } from '../middleware/rbac.js';
 import { uploadZip } from '../utils/fileUpload.js';
+import courseVideoReleaseRoutes from './courseVideoReleaseRoutes.js';
 
 const router = Router();
 
@@ -254,6 +255,7 @@ router.post('/:id/restore', requirePermission('course.delete'), requireCourseMan
 router.post('/:id/submit-for-approval', requirePermission('course.manage'), requireCourseManagementScope, submitForApproval);
 router.post('/:id/approve', requirePermission('course.approve'), requireCourseManagementScope, approveCourse);
 router.post('/:id/reject', requirePermission('course.approve'), requireCourseManagementScope, rejectCourse);
+router.use('/:id/video-release', courseVideoReleaseRoutes);
 // Certificate tier from the course editor (lecturers while draft or rejected; administrators any time)
 router.put('/:id/certificate-tiers', requirePermission('course.manage'), requireCourseManagementScope, setCertificateTiers);
 // Phase D: TA assignment

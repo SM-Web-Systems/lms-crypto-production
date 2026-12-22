@@ -17,6 +17,12 @@ export interface CourseItemVideo extends CourseItemBase {
   description?: string;
   /** Optional direct download URL (e.g. pinned GitHub MP4) shown as a clean download button. */
   downloadUrl?: string;
+  /** Set for imported videos the LMS releases itself. The player asks this API path for a short-lived playback link. */
+  playbackPath?: string;
+  /** The lesson is paid core content and needs video access bought for this course. */
+  entitlementRequired?: boolean;
+  /** False while the video is still waiting for release or processing. */
+  playbackReady?: boolean;
 }
 
 export interface CourseItemLink extends CourseItemBase {
@@ -103,6 +109,7 @@ export interface Course {
   description?: string;
   /** Unique code for access control; students with this code can see the course and its resources. Optional for migration; defaulted in courseService. */
   courseCode?: string;
+  hasVideoCheckout?: boolean;
   /** New structure: course → weeks → sections. Use getCourseWeeks(course) for backward compat. */
   weeks?: CourseWeek[];
   /** @deprecated Use weeks[].sections. Kept for migration from old data. */

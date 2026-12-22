@@ -7,6 +7,8 @@ import { useLessonProgress } from '@/hooks/useLessonProgress';
 import { useSavedProgress } from '@/hooks/useSavedProgress';
 import { mergeProgress } from '@/utils/savedProgress';
 import { courseService } from '@/services/courseService';
+import { getManagedVideoLessons, type ManagedVideoLesson } from '@/services/courseVideoService';
+import { mergeManagedVideos } from '@/utils/managedVideos';
 import { MaterialViewer } from '@/components/MaterialViewer';
 import { LoadingView } from '@/components/LoadingView';
 import { ErrorBanner } from '@/components/ErrorBanner';
@@ -28,7 +30,21 @@ export default function CourseScreen() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
-  const selectedCourse = courses.find((course) => course.id === selectedCourseId) ?? null;
+  // Imported videos the LMS plays itself come from the content manifest, not the course's sections. Offline,
+  // the request fails and the course shows only what it has, so these videos stay out of saved copies.
+  const [managedVideos, setManagedVideos] = useState<Record<string, ManagedVideoLesson[]>>({});
+  useEffect(() => {
+    if (!selectedCourseId) return;
+    const controller = new AbortController();
+    getManagedVideoLessons(selectedCourseId, controller.signal)
+      .then((videos) => { if (!controller.signal.aborted) setManagedVideos((prev) => ({ ...prev, [selectedCourseId]: videos })); })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [selectedCourseId]);
+  const selectedCourse = useMemo(() => {
+    const course = courses.find((entry) => entry.id === selectedCourseId) ?? null;
+    return course ? mergeManagedVideos(course, managedVideos[course.id]) : null;
+  }, [courses, selectedCourseId, managedVideos]);
   const learning = useLessonProgress(selectedCourse?.id);
   // Until the server's progress loads (it never does offline), show the progress saved with the offline copy.
   const savedProgress = useSavedProgress(selectedCourse?.id, learning.loading);

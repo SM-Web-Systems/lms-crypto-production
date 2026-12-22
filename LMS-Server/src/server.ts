@@ -19,6 +19,7 @@ import { startAmmaActivationWorker } from './services/ammaActivationService.js';
 import { startSupportSlaWorker, stopSupportSlaWorker } from './services/supportSlaWorker.js';
 import { startGitHubCourseImportWorker, stopGitHubCourseImportWorker } from './services/githubCourseImportJobs.js';
 import { startCrmOutboxWorker, stopCrmOutboxWorker } from './services/crmOutboxWorker.js';
+import { startYouTubeDeliveryWorker, stopYouTubeDeliveryWorker } from './services/courseYouTubeDelivery.js';
 
 const PORT = process.env.PORT || 3001;
 
@@ -88,6 +89,7 @@ function startServer() {
         startGitHubCourseImportWorker();
         // Sends help desk tickets and public contact messages to the CRM (off unless CRM_SYNC_ENABLED=true)
         startCrmOutboxWorker();
+        startYouTubeDeliveryWorker();
         // Keeps the certificate NFT contract from archiving (off unless NFT_TTL_KEEPER_ENABLED=true)
         startNftTtlKeeper();
       });
@@ -119,6 +121,7 @@ process.on('SIGINT', async () => {
   stopSupportSlaWorker();
   await stopGitHubCourseImportWorker();
   stopCrmOutboxWorker();
+  await stopYouTubeDeliveryWorker();
   await stopPushWorker();
   await stopWebPushWorker();
   close();
@@ -134,6 +137,7 @@ process.on('SIGTERM', async () => {
   stopSupportSlaWorker();
   await stopGitHubCourseImportWorker();
   stopCrmOutboxWorker();
+  await stopYouTubeDeliveryWorker();
   await stopPushWorker();
   await stopWebPushWorker();
   close();

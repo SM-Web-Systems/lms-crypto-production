@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
+import { ManagedVideoPlayer } from './ManagedVideoPlayer';
 import DOMPurify from 'dompurify';
 import { ArrowLeft, CheckCircle, ChevronLeft, ChevronRight, ExternalLink, Info, Music, ClipboardCheck, Upload, Download as DownloadIcon } from 'lucide-react';
 import InlineQuizTaker from './InlineQuizTaker';
@@ -349,6 +350,13 @@ export const EmbeddedMaterialViewer: React.FC<EmbeddedMaterialViewerProps> = ({
           ) : (
             <p className="text-sm text-neutral-600 px-4 py-8 text-center">No PDF file is attached to this item.</p>
           )
+        ) : item.type === 'video' && item.playbackPath ? (
+          <ManagedVideoPlayer
+            title={item.title}
+            playbackPath={item.playbackPath}
+            ready={item.playbackReady !== false}
+            entitlementRequired={item.entitlementRequired === true}
+          />
         ) : item.type === 'video' || (item.type === 'link' && ext && shouldOpenVideoInModal(ext)) ? (
           (() => {
             const url = item.type === 'video' ? item.url.trim() : ext!;

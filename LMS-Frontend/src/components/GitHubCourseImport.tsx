@@ -4,6 +4,7 @@ import api from '../services/api';
 import type { ApiResponse } from '../types/api';
 import { assertApiSuccess, getErrorMessage } from '../utils/apiError';
 import { Button } from './Button';
+import CourseVideoOriginalUpload from './CourseVideoOriginalUpload';
 
 interface Installation { id: number; account: { login: string } }
 interface Repository { id: number; name: string; owner: { login: string }; private: boolean }
@@ -13,6 +14,7 @@ interface Connection {
   installationUrl: string | null;
   backupOrg: string | null;
   templateUrl: string | null;
+  videoOriginalsEnabled?: boolean;
 }
 interface Job {
   id: string;
@@ -183,6 +185,7 @@ export default function GitHubCourseImport({ onImported }: { onImported: (course
       {job?.status === 'succeeded' && job.courseId && (
         <Button type="button" variant="outline" onClick={() => onImported(job.courseId!)}>Open imported draft</Button>
       )}
+      {connection.videoOriginalsEnabled && connection.connection && <CourseVideoOriginalUpload />}
     </section>}
   </div>;
 }

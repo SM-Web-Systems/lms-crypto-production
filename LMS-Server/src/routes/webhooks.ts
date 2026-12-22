@@ -16,6 +16,7 @@ import {
   recordWebhookEvent,
 } from '../services/paymentService.js';
 import { verifyWebhookSignature } from '../services/paystackService.js';
+import { handleCourseVideoOrderEvent, isCourseVideoOrderReference } from '../services/courseVideoCheckout.js';
 import logger from '../utils/logger.js';
 
 const router = Router();
@@ -103,6 +104,9 @@ router.post(
       res.status(400).json({success:false,message:'Invalid event payment evidence'}); return;
     }
     const result = db.transaction(() => {
+      if (isCourseVideoOrderReference(reference)) {
+        return { status: 200, message: handleCourseVideoOrderEvent(event, reference, amount as number, data) };
+      }
       const payment = getPaymentByReference(reference);
       if (!payment) return {status:200,message:'No matching payment'};
       // A mismatch must not consume the idempotency key for a later valid retry.

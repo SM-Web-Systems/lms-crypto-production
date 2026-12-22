@@ -29,8 +29,9 @@ describe('nginx.docker.conf security headers', () => {
     // Cloudflare Web Analytics beacon (injected by the Cloudflare proxy) is the only third-party script.
     expect(directive('script-src')).toBe("script-src 'self' https://static.cloudflareinsights.com");
     // Markdown lessons, flashcards and mind maps are fetched from GitHub raw files (MarkdownViewer).
-    // Cloudflare Web Analytics posts page views to cloudflareinsights.com.
-    expect(directive('connect-src')).toBe("connect-src 'self' https://raw.githubusercontent.com https://cloudflareinsights.com");
+    // Cloudflare Web Analytics posts page views to cloudflareinsights.com. Course video originals upload straight to
+    // private S3 through short-lived signed part URLs.
+    expect(directive('connect-src')).toBe("connect-src 'self' https://raw.githubusercontent.com https://cloudflareinsights.com https://*.amazonaws.com");
     expect(directive('base-uri')).toBe("base-uri 'self'");
     expect(directive('frame-ancestors')).toBe("frame-ancestors 'self'");
     expect(directive('report-uri')).toBe('report-uri /api/v1/csp-report');

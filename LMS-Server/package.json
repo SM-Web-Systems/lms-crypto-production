@@ -49,6 +49,8 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1189.0",
     "@stellar/stellar-sdk": "^16.4.1",
     "@types/qrcode": "^1.5.6",
     "adm-zip": "^0.6.1",

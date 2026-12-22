@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { GitHubSourceError } from './githubCourseSource.js';
+import type { CourseVideoOriginal } from './courseImportVideos.js';
 
 export interface BackupTarget {
   organization: string;
@@ -13,6 +14,7 @@ interface BackupRevision {
   sourceSha: string;
   digest: string;
   files: ReadonlyMap<string, Buffer>;
+  videoOriginals?: readonly CourseVideoOriginal[];
 }
 
 interface Repository {
@@ -129,6 +131,7 @@ export async function backUpCourseRevision(target: BackupTarget, revision: Backu
     sourceRepositoryId: revision.sourceRepositoryId,
     sourceSha: revision.sourceSha,
     digest: revision.digest,
+    ...(revision.videoOriginals?.length ? { videoOriginals: revision.videoOriginals } : {}),
   };
   const files = [...revision.files].map(([path, bytes]) => ({ path, content: bytes.toString('utf8') }));
   files.push({ path: 'lms-backup.json', content: JSON.stringify(provenance, null, 2) + '\n' });

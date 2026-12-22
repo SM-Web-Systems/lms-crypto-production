@@ -17,6 +17,8 @@ import {
   CourseContentError, contentManifest, lessonReading, listCourseSources, replaceCourseSources,
 } from '../services/courseContentService.js';
 import { mediaStats, mediaStatsCsv, recordPlayEvent } from '../services/mediaPlayService.js';
+import { issueCourseVideoPlayback, publicCourseVideo } from '../services/courseVideoPlayback.js';
+import { courseVideoCheckoutQuote, startCourseVideoCheckout, verifyCourseVideoCheckout } from '../services/courseVideoCheckout.js';
 
 const router = Router();
 const production = process.env.NODE_ENV === 'production';
@@ -30,6 +32,8 @@ const perUser = (limit: number) => rateLimit({
 });
 const readingLimiter = perUser(120);
 const playLimiter = perUser(60);
+const playbackLimiter = perUser(30);
+const checkoutLimiter = perUser(12);
 
 function fail(res: Response, next: NextFunction, error: unknown) {
   if (error instanceof CourseContentError) {
@@ -50,6 +54,41 @@ router.get('/courses/:courseId/lessons/:itemId/reading', authenticate, readingLi
   try {
     res.set('Cache-Control', 'private, max-age=300');
     res.json({ success: true, data: await lessonReading(req.user!.userId, req.params.courseId, req.params.itemId) });
+  } catch (error) { fail(res, next, error); }
+});
+
+router.get('/courses/:courseId/lessons/:itemId/playback', authenticate, playbackLimiter, async (req: AuthRequest, res, next) => {
+  try {
+    const data = await issueCourseVideoPlayback(req.user!.userId, req.params.courseId, req.params.itemId);
+    res.set('Cache-Control', 'private, no-store').json({ success: true, data });
+  } catch (error) { fail(res, next, error); }
+});
+
+router.get('/courses/:courseId/lessons/:itemId/public-video', (req, res, next) => {
+  try {
+    const data = publicCourseVideo(req.params.courseId, req.params.itemId);
+    res.set('Cache-Control', 'no-store').json({ success: true, data });
+  } catch (error) { fail(res, next, error); }
+});
+
+router.get('/courses/:courseId/video-checkout', authenticate, (req: AuthRequest, res, next) => {
+  try {
+    const data = courseVideoCheckoutQuote(req.user!.userId, req.params.courseId);
+    res.set('Cache-Control', 'private, no-store').json({ success: true, data });
+  } catch (error) { fail(res, next, error); }
+});
+
+router.post('/courses/:courseId/video-checkout', authenticate, checkoutLimiter, async (req: AuthRequest, res, next) => {
+  try {
+    const data = await startCourseVideoCheckout(req.user!.userId, req.params.courseId, req.body?.priceRevision);
+    res.status(202).set('Cache-Control', 'private, no-store').json({ success: true, data });
+  } catch (error) { fail(res, next, error); }
+});
+
+router.post('/courses/:courseId/video-checkout/verify', authenticate, checkoutLimiter, async (req: AuthRequest, res, next) => {
+  try {
+    const data = await verifyCourseVideoCheckout(req.user!.userId, req.params.courseId, req.body?.reference);
+    res.set('Cache-Control', 'private, no-store').json({ success: true, data });
   } catch (error) { fail(res, next, error); }
 });
 
