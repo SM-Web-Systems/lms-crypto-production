@@ -40,8 +40,14 @@ function browserToken(req: Request): string | null {
   return null;
 }
 
-function handle(error: unknown, next: NextFunction): void {
+function handle(error: unknown, next: NextFunction, callback = false): void {
   if (error instanceof GitHubSourceError) {
+    // A missing, expired or revoked GitHub authorization is not an LMS sign-in failure. The web app
+    // treats any 401 as an ended LMS session and signs the creator out, so report it as 409 instead.
+    if (error.status === 401 && !callback) {
+      next(new AppError(error.message, 409, 'GITHUB_RECONNECT_REQUIRED'));
+      return;
+    }
     const status = [400, 401, 403, 404, 409, 422, 429, 503].includes(error.status) ? error.status : 502;
     next(new AppError(error.message, status, 'GITHUB_COURSE_ERROR'));
     return;
@@ -180,7 +186,7 @@ export async function gitHubCallback(req: AuthRequest, res: Response, next: Next
     setSessionCookie(res, token);
     res.redirect(303, new URL('/?github=authenticated', config.frontendUrl).href);
   } catch (error) {
-    handle(error, next);
+    handle(error, next, true);
   }
 }
 
