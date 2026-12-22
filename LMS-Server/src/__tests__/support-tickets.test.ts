@@ -697,3 +697,58 @@ describe('requester solving and closing their own ticket', () => {
     await request(app).patch(`${api}/${theirs}/status`).set(auth('learner')).send({ status: 'resolved' }).expect(404);
   });
 });
+
+describe('large email bursts', () => {
+  const count = (state: string) => db.prepare('SELECT COUNT(*) n FROM email_outbox WHERE email_type = ? AND status = ?').get('support_ticket', state) as { n: number };
+
+  it('delivers every email of a 45-email burst even when the server refuses after each 10 messages', async () => {
+    let sentInSession = 0;
+    sendMail.mockReset().mockImplementation(async () => {
+      sentInSession += 1;
+      if (sentInSession > 10) {
+        sentInSession = 0;
+        throw Object.assign(new Error('452 4.4.5 Maximum number of messages per session exceeded'), { responseCode: 452 });
+      }
+      return {};
+    });
+    vi.stubEnv('SMTP_HOST', 'synthetic.example.invalid');
+    try {
+      for (let index = 0; index < 45; index += 1) await intake('learner', { subject: 'Question ' + index }).expect(201);
+      for (let run = 0; run < 20; run += 1) {
+        await processEmailRetryQueue();
+        db.prepare("UPDATE email_outbox SET last_attempt_at = datetime('now', '-6 minutes') WHERE status = 'failed'").run();
+        if (count('sent').n === 45) break;
+      }
+      expect(count('sent')).toEqual({ n: 45 });
+      expect(count('abandoned')).toEqual({ n: 0 });
+      // Temporary refusals did not use up retries: no email needed more than its one counted send.
+      expect(db.prepare("SELECT MAX(retry_count) m FROM email_outbox WHERE email_type = 'support_ticket'").get()).toEqual({ m: 1 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('still counts real failures, and gives up on a temporarily refused email after a day', async () => {
+    vi.stubEnv('SMTP_HOST', 'synthetic.example.invalid');
+    try {
+      await intake().expect(201);
+      sendMail.mockReset().mockRejectedValue(new Error('550 mailbox unavailable'));
+      await processEmailRetryQueue();
+      expect(db.prepare("SELECT status, retry_count FROM email_outbox WHERE email_type = 'support_ticket'").get())
+        .toEqual({ status: 'failed', retry_count: 1 });
+
+      sendMail.mockReset().mockRejectedValue(Object.assign(new Error('452 try later'), { responseCode: 452 }));
+      db.prepare("UPDATE email_outbox SET last_attempt_at = datetime('now', '-6 minutes') WHERE email_type = 'support_ticket'").run();
+      await processEmailRetryQueue();
+      expect(db.prepare("SELECT status, retry_count FROM email_outbox WHERE email_type = 'support_ticket'").get())
+        .toEqual({ status: 'failed', retry_count: 1 });
+
+      db.prepare(`UPDATE email_outbox SET last_attempt_at = datetime('now', '-6 minutes'), created_at = datetime('now', '-25 hours')
+        WHERE email_type = 'support_ticket'`).run();
+      await processEmailRetryQueue();
+      expect(db.prepare("SELECT status FROM email_outbox WHERE email_type = 'support_ticket'").get()).toEqual({ status: 'abandoned' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
