@@ -24,7 +24,7 @@ type Event = SupportScope & {
   escalation_level: number;
 };
 
-type Ticket = SupportScope & { requester_id: string | null; assignee_id: string | null; priority: string };
+type Ticket = SupportScope & { requester_id: string | null; assignee_id: string | null; priority: string; number: number; category_id: string };
 
 function readContext(eventId: string) {
   const event = queryOne<Event>('SELECT * FROM support_ticket_events WHERE id = ?', [eventId]);
@@ -48,6 +48,24 @@ function messageFor(event: Event) {
     return { audience: 'staff', body: 'A support ticket requires attention.' } as const;
   }
   return null;
+}
+
+const eventLabels: Record<string, string> = {
+  created: 'New request', reply: 'New reply', status_changed: 'Status update',
+  escalated: 'Needs attention', first_response_breached: 'Needs attention', resolution_breached: 'Needs attention',
+};
+
+/**
+ * "[#12] Technical error – New reply". The ticket's own subject is deliberately left out: it is requester text, and
+ * these emails stay generic by design. The category name is admin-defined; billing tickets stay unspecific.
+ */
+export function supportEmailSubject(ticket: Ticket, event: Event, resolved: boolean): string {
+  const category = ticket.queue === 'billing' ? null : queryOne<{ name: string }>(
+    'SELECT name FROM support_categories WHERE id = ?', [ticket.category_id],
+  )?.name;
+  const label = resolved ? 'Resolved' : eventLabels[event.type] ?? 'Update';
+  const clean = (category ?? 'Support request').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  return `[#${ticket.number}] ${clean} \u2013 ${label}`;
 }
 
 function canDeliver(event: Event, ticket: Ticket, userId: string): boolean {
@@ -97,13 +115,16 @@ export function enqueueSupportEvent(eventId: string): void {
     const template = renderTemplate(resolved ? 'support-ticket-resolved' : 'support-ticket-update', {
       message: message.body, ticketUrl: url,
     });
-    const html = template?.html ?? `<p>${message.body}</p><p>Sign in to the LMS to view this update.</p>`;
+    const emailSubject = supportEmailSubject(ticket, event, resolved);
+    const openLabel = `Open ticket #${ticket.number}`;
+    const html = (template?.html ?? `<p>${message.body}</p><p>Sign in to the LMS to view this update.</p>`)
+      .replace('>Open the LMS Help Centre</a>', `>${openLabel}</a>`);
     for (const userId of new Set(recipients)) {
       if (!userId || !canDeliver(event, ticket, userId) || !reserve.run(event.id, userId).changes) continue;
       const user = queryOne<{ email: string }>('SELECT email FROM users WHERE id = ?', [userId]);
       const notificationId = createNotification({ userId, type: supportNotificationType, title, body: message.body, link });
       const emailId = user?.email ? insertOutboxEntry(
-        supportNotificationType, user.email, template?.subject ?? title, html, `support:${event.id}:${userId}`,
+        supportNotificationType, user.email, emailSubject, html, `support:${event.id}:${userId}`,
       ) : null;
       save.run(notificationId, emailId, event.id, userId);
     }

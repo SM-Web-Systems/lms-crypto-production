@@ -602,3 +602,32 @@ describe('staff raising their own ticket', () => {
     await staffDetail(billing.body.data.id, 'super').expect(200);
   });
 });
+
+describe('support email wording', () => {
+  const outbox = (recipient: string) => db.prepare(
+    "SELECT subject, html_body FROM email_outbox WHERE email_type = 'support_ticket' AND recipient = ? ORDER BY id DESC LIMIT 1",
+  ).get(recipient + '@test.invalid') as { subject: string; html_body: string };
+
+  it('names the ticket number, category and event, and labels the staff link with the ticket number', async () => {
+    const created = await intake('learner', { subject: 'PRIVATE\r\nBcc: x@example.invalid' }).expect(201);
+    const number = created.body.data.number as number;
+    const staff = outbox('ta');
+    expect(staff.subject).toBe(`[#${number}] Course content \u2013 New request`);
+    expect(staff.subject).not.toMatch(/[\r\n]|PRIVATE|Bcc/);
+    expect(staff.html_body).toContain(`>Open ticket #${number}</a>`);
+    expect(staff.html_body).not.toContain('Open the LMS Help Centre');
+
+    await request(app).post(`${api}/${created.body.data.id}/replies`).query({ view: 'staff' }).set(auth('ta')).send({ body: 'Hello' }).expect(201);
+    expect(outbox('learner').subject).toBe(`[#${number}] Course content \u2013 New reply`);
+    await request(app).patch(`${api}/${created.body.data.id}/status`).set(auth('ta')).send({ status: 'resolved' }).expect(204);
+    expect(outbox('learner').subject).toBe(`[#${number}] Course content \u2013 Resolved`);
+    expect(outbox('learner').html_body).toContain('Rate your support experience');
+  });
+
+  it('keeps billing tickets unspecific in the subject line', async () => {
+    const billing = await request(app).post(api).set(auth('learner')).send({
+      categoryId: billingCategory, subcategory: 'Wrong charge', subject: 'Card ending 4242', body: 'Charged twice.',
+    }).expect(201);
+    expect(outbox('extended').subject).toBe(`[#${billing.body.data.number}] Support request \u2013 New request`);
+  });
+});

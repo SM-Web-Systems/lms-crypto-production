@@ -10,6 +10,7 @@ import { isWriterHoldActive } from './writerHold.js';
 import logger from '../utils/logger.js';
 import { supportDigestType, supportEmailCanBeDelivered, supportNotificationType } from './supportNotificationService.js';
 import { supportContactType } from './supportContactService.js';
+import { bulkTransport } from './mailer.js';
 
 export interface RetryResult {
   retried: number;
@@ -53,22 +54,9 @@ export async function processEmailRetryQueue(): Promise<RetryResult> {
 
   if (entries.length === 0) return result;
 
-  // Lazy import nodemailer transporter check
-  const nodemailer = await import('nodemailer');
-  const SMTP_HOST = process.env.SMTP_HOST;
-  if (!SMTP_HOST) {
-    // No transporter — nothing to retry
-    return result;
-  }
-
-  const transporter = nodemailer.createTransport({
-    host: SMTP_HOST,
-    port: parseInt(process.env.SMTP_PORT ?? '587', 10),
-    secure: false,
-    requireTLS: true,
-    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-    tls: { servername: 'mail.smwebsystems.com' },
-  });
+  // Shared, rate-limited transport; null when SMTP is not configured, so there is nothing to retry.
+  const transporter = bulkTransport();
+  if (!transporter) return result;
 
   const FROM_ADDRESS = process.env.EMAIL_FROM ?? 'LMS <onboarding@example.com>';
 
