@@ -697,3 +697,18 @@ describe('requester solving and closing their own ticket', () => {
     await request(app).patch(`${api}/${theirs}/status`).set(auth('learner')).send({ status: 'resolved' }).expect(404);
   });
 });
+
+describe('large email bursts', () => {
+  it('hands every queued ticket email to the shared transport in one run', async () => {
+    sendMail.mockReset().mockResolvedValue({});
+    vi.stubEnv('SMTP_HOST', 'synthetic.example.invalid');
+    try {
+      for (let index = 0; index < 12; index += 1) await intake('learner', { subject: 'Question ' + index }).expect(201);
+      expect(await processEmailRetryQueue()).toMatchObject({ retried: 12, succeeded: 12 });
+      expect(sendMail).toHaveBeenCalledTimes(12);
+      expect(db.prepare("SELECT COUNT(*) n FROM email_outbox WHERE email_type = 'support_ticket' AND status = 'sent'").get()).toEqual({ n: 12 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

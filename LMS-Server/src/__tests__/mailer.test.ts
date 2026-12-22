@@ -20,6 +20,8 @@ describe('shared SMTP transports', () => {
     expect(urgent.options.rateLimit).toBe(mailRates.urgent);
     expect(bulk.options.rateLimit).toBe(mailRates.bulk);
     expect(mailRates.urgent + mailRates.bulk).toBeLessThan(5);
+    // The mail server refuses an 11th message on one SMTP session.
+    for (const transport of [urgent, bulk]) expect(transport.options.maxMessages as number).toBeLessThanOrEqual(10);
     expect(urgent).not.toBe(bulk);
   });
 
