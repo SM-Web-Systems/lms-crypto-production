@@ -567,3 +567,24 @@ describe('ticket text validation', () => {
     await request(app).post(`${api}/${id}/notes`).set(auth('ta')).send({ body: 'Note\u0000' }).expect(400);
   });
 });
+
+describe('staff raising their own ticket', () => {
+  it('keeps a lecturer or extended admin on the requester side of their own tickets', async () => {
+    const own = await intake('lecturer', { subcategory: 'Lesson unclear' }).expect(201);
+    const url = `${api}/${own.body.data.id}`;
+    await staffDetail(own.body.data.id, 'lecturer').expect(404);
+    await request(app).patch(url + '/status').set(auth('lecturer')).send({ status: 'resolved' }).expect(404);
+    await request(app).post(url + '/replies').query({ view: 'staff' }).set(auth('lecturer')).send({ body: 'Self answer' }).expect(404);
+    await request(app).get(url).set(auth('lecturer')).expect(200);
+    expect(row(own.body.data.id).status).toBe('open');
+    // Someone else on the course team can still handle it.
+    await staffDetail(own.body.data.id, 'ta').expect(200);
+
+    const billing = await request(app).post(api).set(auth('extended')).send({
+      categoryId: billingCategory, subcategory: 'Wrong charge', subject: 'My own charge', body: 'Charged twice.',
+    }).expect(201);
+    await staffDetail(billing.body.data.id, 'extended').expect(404);
+    await request(app).patch(`${api}/${billing.body.data.id}/status`).set(auth('extended')).send({ status: 'resolved' }).expect(404);
+    await staffDetail(billing.body.data.id, 'super').expect(200);
+  });
+});
