@@ -101,6 +101,7 @@ export function crmTicketBody(ticketId: string, event: 'ticket.created' | 'ticke
     let list = rest.map(message => ({
       id: message.id,
       author: message.author_id && message.author_id === ticket.requester_id ? 'learner' : (message.author_name ?? 'Staff'),
+      authorRole: message.author_id && message.author_id === ticket.requester_id ? 'learner' : 'staff',
       sentAt: message.created_at,
       body: message.body,
       attachments: message.attachment_name ? [{
