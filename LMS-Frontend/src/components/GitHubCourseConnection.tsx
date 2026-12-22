@@ -61,6 +61,9 @@ export default function GitHubCourseConnection({ outcome }: { outcome: string | 
       <h2 className="font-semibold text-neutral-900">GitHub connection</h2>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {outcome === 'cancelled' && <p role="status" className="text-sm">GitHub authorization was cancelled.</p>}
+      {outcome === 'failed' && (
+        <p role="alert" className="text-sm text-red-700">GitHub could not be connected. Sign in again and retry from this page.</p>
+      )}
       {status?.connection ? (
         <>
           <p className="text-sm text-neutral-600">Connected as <strong>@{status.connection.login}</strong></p>

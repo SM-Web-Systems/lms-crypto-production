@@ -15,6 +15,7 @@ import { getGitHubCourseImport, queueGitHubCourseImport } from '../services/gith
 import { compatibleRole } from '../services/roleCompatibilityService.js';
 import { ErrorCodes, type AuthRequest } from '../types/index.js';
 import { setSessionCookie } from '../utils/sessionCookie.js';
+import logger from '../utils/logger.js';
 
 const BROWSER_COOKIE = 'lms_github_oauth';
 const COOKIE_PATH = '/api/v1/auth/github/callback';
@@ -151,17 +152,31 @@ export async function gitHubCallback(req: AuthRequest, res: Response, next: Next
       return;
     }
     const client = new GitHubOAuthClient(config);
+    // The browser arrives here from GitHub: once the attempt is claimed, send it back to the
+    // LMS page it started from with an outcome instead of showing a raw JSON error.
+    const failed = (error: unknown) => {
+      const status = error instanceof GitHubSourceError ? error.status : error instanceof AppError ? error.statusCode : 500;
+      logger.warn(`GitHub ${attempt.purpose} callback refused (${status})`);
+      redirect.searchParams.set('github', 'failed');
+      res.redirect(303, redirect.href);
+    };
     if (attempt.purpose === 'link') {
       authenticate(req, res, error => {
-        if (error) return next(error);
+        if (error) return failed(error);
         finishLink(req, attempt, config, client, code, attempt.verifier).then(() => {
           redirect.searchParams.set('github', 'linked');
           res.redirect(303, redirect.href);
-        }).catch(error => handle(error, next));
+        }).catch(failed);
       });
       return;
     }
-    const token = await finishSignIn(req, attempt.state_hash, config, client, code, attempt.verifier);
+    let token: string;
+    try {
+      token = await finishSignIn(req, attempt.state_hash, config, client, code, attempt.verifier);
+    } catch (error) {
+      failed(error);
+      return;
+    }
     setSessionCookie(res, token);
     res.redirect(303, new URL('/?github=authenticated', config.frontendUrl).href);
   } catch (error) {
