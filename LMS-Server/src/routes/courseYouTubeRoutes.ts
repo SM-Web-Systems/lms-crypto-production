@@ -14,9 +14,8 @@ const browserCookie = 'lms_course_youtube_oauth';
 const authRate = rateLimit({ windowMs: 60_000, limit: process.env.NODE_ENV === 'production' ? 30 : 120,
   standardHeaders: 'draft-8', legacyHeaders: false });
 
-function flowCookie(secure: boolean) {
-  return { path: YOUTUBE_CALLBACK_PATH, httpOnly: true, sameSite: 'lax' as const, secure };
-}
+// Always Secure: browsers also accept Secure cookies on http://localhost, so local development keeps working.
+const FLOW_COOKIE = { path: YOUTUBE_CALLBACK_PATH, httpOnly: true, sameSite: 'lax' as const, secure: true };
 
 function browserToken(req: AuthRequest): string {
   const value = req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(`${browserCookie}=`));
@@ -34,9 +33,9 @@ router.get('/connections', (req: AuthRequest, res: Response, next: NextFunction)
 
 router.post('/connections/:kind/start', authRate, (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const config = courseYouTubeConfig();
+    courseYouTubeConfig(); // refuses when YouTube linking is not configured
     const flow = startYouTubeConnection(req.user!.userId, req.authToken!, req.params.kind);
-    res.cookie(browserCookie, flow.browser, { ...flowCookie(config.callbackUrl.startsWith('https:')), maxAge: YOUTUBE_LINK_TIMEOUT_MS });
+    res.cookie(browserCookie, flow.browser, { path: YOUTUBE_CALLBACK_PATH, httpOnly: true, sameSite: 'lax', secure: true, maxAge: YOUTUBE_LINK_TIMEOUT_MS });
     res.set('Cache-Control', 'no-store').json({ success: true, data: { url: flow.url } });
   } catch (error) { next(error); }
 });
@@ -55,7 +54,7 @@ router.get('/callback', authRate, async (req: AuthRequest, res: Response, next: 
     logger.warn(`YouTube channel callback refused (${status})`);
     redirect.searchParams.set('youtube', 'failed');
   }
-  res.clearCookie(browserCookie, flowCookie(config.callbackUrl.startsWith('https:')));
+  res.clearCookie(browserCookie, FLOW_COOKIE);
   res.redirect(303, redirect.href);
 });
 
