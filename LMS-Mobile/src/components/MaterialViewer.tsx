@@ -10,6 +10,7 @@ import { isWebResource, toReadableResourceUrl } from '@/utils/courseContent';
 import { getErrorMessage } from '@/utils/apiError';
 import { LessonAudio, LessonVideo } from './LessonMedia';
 import { LessonYouTube } from './LessonYouTube';
+import { ManagedVideoPlayer } from './ManagedVideoPlayer';
 import { LessonReading, isHtmlContent } from './LessonReading';
 import { createPlayTracker, lessonContentService, type PlaySource } from '@/services/lessonContentService';
 import { offlineMedia } from '@/services/offlineMedia';
@@ -149,7 +150,10 @@ export function MaterialViewer({ section, item, courseId, weekId, progress, onCl
   const savedCopyToggle = savedCopy ? <Button label={useSaved ? 'Back to YouTube' : 'Play the copy saved on this phone'}
     variant="ghost" size="sm" onPress={() => setUseSaved(value => !value)} /> : null;
 
-  if (item.type === 'video' && useSaved && savedCopy) {
+  if (item.type === 'video' && item.playbackPath) {
+    available = true;
+    content = <ManagedVideoPlayer playbackPath={item.playbackPath} ready={item.playbackReady !== false} />;
+  } else if (item.type === 'video' && useSaved && savedCopy) {
     available = true;
     content = <View className="gap-3"><LessonVideo url={savedCopy} {...mediaProps} />{savedCopyToggle}</View>;
   } else if (item.type === 'audio' && useSaved && savedCopy) {
