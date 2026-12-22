@@ -10,7 +10,7 @@ import { ErrorCodes } from '../types/index.js';
 import {
   assignSupportTicket, createSupportTicket, downloadSupportAttachment, escalateSupportTicket,
   getAssignableSupportStaff, getSupportTicket, listSupportTickets, moveSupportTicket, openSupportPaymentDispute, rateSupportTicket,
-  setSupportStatus, supportInputError, supportPriorities, supportStatuses, writeSupportNote, writeSupportReply,
+  setRequesterTicketStatus, setSupportStatus, supportInputError, supportPriorities, supportStatuses, writeSupportNote, writeSupportReply,
 } from '../services/supportTicketService.js';
 
 const router = Router();
@@ -176,7 +176,9 @@ router.post('/tickets/:id/notes', upload, (req: AuthRequest, res) => {
 });
 
 router.patch('/tickets/:id/status', (req: AuthRequest, res) => {
-  setSupportStatus(actor(req), req.params.id, option(input(req).status, supportStatuses, 'Status'));
+  const status = option(input(req).status, supportStatuses, 'Status');
+  if (req.query.view === 'own') setRequesterTicketStatus(actor(req), req.params.id, status);
+  else setSupportStatus(actor(req), req.params.id, status);
   res.sendStatus(204);
 });
 

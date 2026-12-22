@@ -21,7 +21,7 @@ function TicketConversation({ ticket, refresh, ratingFirst }: {
   const [attachment, setAttachment] = useState<SupportAttachment>();
   const [score, setScore] = useState(ticket.rating);
   const [savedRating, setSavedRating] = useState(ticket.rating);
-  const [working, setWorking] = useState<'reply' | 'rating' | 'download'>();
+  const [working, setWorking] = useState<'reply' | 'rating' | 'download' | 'status'>();
   const [error, setError] = useState<string>();
   const busy = useRef(false);
 
@@ -40,7 +40,8 @@ function TicketConversation({ ticket, refresh, ratingFirst }: {
     }
   }
 
-  const rating = ticket.actions.rate && ticket.status === 'resolved' ? <View className="gap-3">
+  const nextStatus = ticket.actions.status?.[0];
+  const rating = ticket.actions.rate && (ticket.status === 'resolved' || ticket.status === 'closed') ? <View className="gap-3">
       <Text accessibilityRole="header" className="text-lg font-bold text-neutral-900">Rate your support</Text>
       {savedRating !== null ? <Text className="text-neutral-700">Saved rating {savedRating} out of 5</Text> : null}
       <View className="flex-row flex-wrap gap-2">
@@ -79,6 +80,20 @@ function TicketConversation({ ticket, refresh, ratingFirst }: {
           await supportService.reply(ticket.id, reply.trim(), attachment);
           setReply('');
           setAttachment(undefined);
+          refresh();
+        }); }} />
+    </View> : null}
+    {nextStatus ? <View className="gap-2">
+      <Text accessibilityRole="header" className="text-lg font-bold text-neutral-900">
+        {nextStatus === 'closed' ? 'Finished with this ticket?' : 'Has your problem been solved?'}
+      </Text>
+      <Text className="text-neutral-700">{nextStatus === 'closed'
+        ? 'Closing the ticket ends the conversation. You can still rate your support afterwards.'
+        : 'If you no longer need help, mark the ticket as solved. You can still reply to reopen it for seven days.'}</Text>
+      <Button label={nextStatus === 'closed' ? 'Close ticket' : 'Mark as solved'} variant="outline"
+        loading={working === 'status'} disabled={!!working}
+        onPress={() => { void run('status', async () => {
+          await supportService.updateStatus(ticket.id, nextStatus);
           refresh();
         }); }} />
     </View> : null}

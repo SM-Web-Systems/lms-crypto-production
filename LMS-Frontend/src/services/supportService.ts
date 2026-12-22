@@ -101,8 +101,8 @@ export const supportService = {
   async rate(id: string, score: number) {
     await api.put(ticketPath(id) + '/rating', { score });
   },
-  async updateStatus(id: string, status: TicketStatus) {
-    await api.patch(ticketPath(id) + '/status', { status });
+  async updateStatus(id: string, status: TicketStatus, view: TicketView = 'staff') {
+    await api.patch(ticketPath(id) + '/status', { status }, { params: { view } });
   },
   async assignees(id: string, signal?: AbortSignal) {
     const { data } = await api.get<Result<{ id: string; name: string }[]>>(ticketPath(id) + '/assignees', { signal });
