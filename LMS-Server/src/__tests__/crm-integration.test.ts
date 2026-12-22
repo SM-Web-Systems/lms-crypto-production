@@ -116,7 +116,7 @@ describe('Ticket mirror (flow 1)', () => {
       targetMissed: false, closedAt: null,
     });
     expect(last.ticket.firstResponseAt).toEqual(expect.any(String));
-    expect(last.ticket.messages).toEqual([expect.objectContaining({ author: 'Name plain', body: 'Please clear your cache.', attachments: [] })]);
+    expect(last.ticket.messages).toEqual([expect.objectContaining({ author: 'Name plain', authorRole: 'staff', body: 'Please clear your cache.', attachments: [] })]);
     expect(rows.map(row => row.body).join()).not.toContain('Internal only');
     expect(new Set(rows.map(row => row.idempotency_key)).size).toBe(rows.length);
   });
