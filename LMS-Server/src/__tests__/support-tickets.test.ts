@@ -555,7 +555,11 @@ describe('support notification delivery', () => {
 
 describe('ticket text validation', () => {
   it('rejects control characters but keeps line breaks and tabs', async () => {
-    await intake('learner', { subject: 'Bad\u0000subject' }).expect(400);
+    expect((await intake('learner', { subject: '' }).expect(400)).body.error.message).toBe('Subject is required');
+    expect((await intake('learner', { subject: 'a'.repeat(161) }).expect(400)).body.error.message)
+      .toBe('Subject must be at most 160 characters (it is 161)');
+    expect((await intake('learner', { subject: 'Bad\u0000subject' }).expect(400)).body.error.message)
+      .toBe('Subject contains characters that are not allowed');
     await intake('learner', { body: 'Bad\u001b[31m body' }).expect(400);
     const ok = await intake('learner', { body: 'Line one\n\tLine two\r\nLine three' }).expect(201);
     const id = ok.body.data.id as string;

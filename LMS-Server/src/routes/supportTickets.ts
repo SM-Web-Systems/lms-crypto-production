@@ -23,9 +23,10 @@ function actor(req: AuthRequest) {
 }
 
 function text(value: unknown, label: string, max = 200): string {
+  if (typeof value !== 'string' || !value.trim()) return supportInputError(label + ' is required');
+  if (value.length > max) return supportInputError(`${label} must be at most ${max} characters (it is ${value.length})`);
   // Reject control characters (NUL, escape and the like) but keep tab and line breaks for multi-line messages.
-  if (typeof value !== 'string' || !value.trim() || value.length > max ||
-      /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)) return supportInputError(label + ' is invalid');
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)) return supportInputError(label + ' contains characters that are not allowed');
   return value.trim();
 }
 
