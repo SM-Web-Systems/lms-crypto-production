@@ -30,6 +30,8 @@ import { shouldOpenVideoInModal } from '../utils/mediaUrl';
 import { ArchivedCourseBanner } from '../components/CourseArchive';
 import { flatItemsForCourse, readLastWeekForCourse, readStoredCourseView, writeStoredCourseView } from '../utils/studentCoursePath';
 import { CourseVideoCheckoutCard } from '../components/CourseVideoCheckoutCard';
+import { getManagedVideoLessons, type ManagedVideoLesson } from '../services/courseVideoService';
+import { mergeManagedVideos } from '../utils/managedVideos';
 
 function countCourseMaterials(course: Course): number {
   return getCourseWeeks(course).reduce(
@@ -280,10 +282,23 @@ const StudentCourse: React.FC = () => {
     writeStoredCourseView(user?.id, nextCourseId, nextWeekId);
   }, [loading, error, courses, qCourse, qWeek, qItem, user?.id, setSearchParams]);
 
-  const selectedCourse = useMemo(
-    () => (selectedCourseId ? courses.find((c) => c.id === selectedCourseId) ?? null : null),
-    [courses, selectedCourseId]
-  );
+  // Imported videos the LMS plays itself come from the content manifest, not the course's sections.
+  const [managedVideos, setManagedVideos] = useState<Record<string, ManagedVideoLesson[]>>({});
+  useEffect(() => {
+    if (!selectedCourseId) return;
+    const controller = new AbortController();
+    getManagedVideoLessons(selectedCourseId, controller.signal)
+      .then((videos) => {
+        if (!controller.signal.aborted) setManagedVideos((prev) => ({ ...prev, [selectedCourseId]: videos }));
+      })
+      .catch(() => { /* Courses without managed videos, or an older server, keep their sections as they are. */ });
+    return () => controller.abort();
+  }, [selectedCourseId]);
+
+  const selectedCourse = useMemo(() => {
+    const course = selectedCourseId ? courses.find((c) => c.id === selectedCourseId) ?? null : null;
+    return course ? mergeManagedVideos(course, managedVideos[course.id]) : null;
+  }, [courses, selectedCourseId, managedVideos]);
 
   const selectedWeeks = useMemo(
     () => (selectedCourse ? getCourseWeeks(selectedCourse) : []),
