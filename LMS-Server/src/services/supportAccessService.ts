@@ -56,7 +56,9 @@ export function canWorkAdministrativeQueue(actor: SupportActor, scope: SupportSc
   return actor.permissions.has(scope.queue === 'billing' ? 'support.billing_queue' : 'support.manage');
 }
 
-export function canWorkTicket(actor: SupportActor, scope: SupportScope): boolean {
+/** Staff never work a ticket they raised themselves; they use the requester side (view=own) like anyone else. */
+export function canWorkTicket(actor: SupportActor, scope: SupportScope & { requester_id?: string | null }): boolean {
+  if (scope.requester_id === actor.id) return false;
   return canWorkAdministrativeQueue(actor, scope) ||
     (scope.queue === 'course' && courseSupportRole(actor, scope) !== null);
 }
