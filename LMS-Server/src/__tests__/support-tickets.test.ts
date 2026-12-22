@@ -552,3 +552,14 @@ describe('support notification delivery', () => {
     ]);
   });
 });
+
+describe('ticket text validation', () => {
+  it('rejects control characters but keeps line breaks and tabs', async () => {
+    await intake('learner', { subject: 'Bad\u0000subject' }).expect(400);
+    await intake('learner', { body: 'Bad\u001b[31m body' }).expect(400);
+    const ok = await intake('learner', { body: 'Line one\n\tLine two\r\nLine three' }).expect(201);
+    const id = ok.body.data.id as string;
+    await request(app).post(`${api}/${id}/replies`).set(auth('learner')).send({ body: 'Reply\u0007' }).expect(400);
+    await request(app).post(`${api}/${id}/notes`).set(auth('ta')).send({ body: 'Note\u0000' }).expect(400);
+  });
+});
