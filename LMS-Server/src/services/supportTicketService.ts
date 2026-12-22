@@ -316,7 +316,11 @@ export function listSupportTickets(actor: SupportActor, view: View, filters: Lis
       addSla(snapshot, true);
       addSla(snapshot + hour, false);
     }
-    if (slaRisk === 'on_track') addSla(snapshot + hour, true);
+    // Resolved and closed tickets carry no SLA risk, so they are never "on track" either.
+    if (slaRisk === 'on_track') {
+      addSla(snapshot + hour, true);
+      where.push("status NOT IN ('resolved','closed')");
+    }
   }
 
   const base = where.length ? ' WHERE ' + where.join(' AND ') : '';

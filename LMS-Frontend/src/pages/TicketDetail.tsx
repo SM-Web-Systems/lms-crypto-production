@@ -5,7 +5,7 @@ import { useAuth } from '../context/useAuth';
 import { courseService } from '../services/courseService';
 import { helpService, type HelpCategory } from '../services/helpService';
 import { supportService, type TicketDetail as Detail, type TicketStatus, type TicketView } from '../services/supportService';
-import { getErrorMessage } from '../utils/apiError';
+import { ApiRequestError, getErrorMessage } from '../utils/apiError';
 import { canManagePlatformBilling, hasCapability } from '../utils/authorization';
 import type { Course } from '../types/course';
 
@@ -24,6 +24,7 @@ function TicketDetailContent({ id, view }: { id: string; view: TicketView }) {
   const rating = useRef<HTMLHeadingElement>(null);
   const [ticket, setTicket] = useState<Detail>();
   const [error, setError] = useState('');
+  const [unavailable, setUnavailable] = useState(false);
   const [actionError, setActionError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
@@ -42,6 +43,7 @@ function TicketDetailContent({ id, view }: { id: string; view: TicketView }) {
   useEffect(() => {
     const abort = new AbortController();
     setError('');
+    setUnavailable(false);
     supportService.detail(id, view, abort.signal).then(value => {
       if (!abort.signal.aborted) {
         setTicket(value);
@@ -50,7 +52,9 @@ function TicketDetailContent({ id, view }: { id: string; view: TicketView }) {
     }).catch(cause => {
       if (!abort.signal.aborted) {
         setTicket(undefined);
-        setError(getErrorMessage(cause));
+        // The server answers 404 for a ticket that does not exist or that this account may not see; retrying cannot help.
+        if (cause instanceof ApiRequestError && cause.status === 404) setUnavailable(true);
+        else setError(getErrorMessage(cause));
       }
     });
     return () => abort.abort();
@@ -118,8 +122,9 @@ function TicketDetailContent({ id, view }: { id: string; view: TicketView }) {
 
   return <div className="mx-auto max-w-4xl space-y-5 text-neutral-900">
     <Link to={back} className="inline-flex min-h-11 items-center font-medium text-primary-dark underline">{staff ? 'Back to support queue' : 'Back to my tickets'}</Link>
+    {unavailable && <div className={panel}><p role="alert" className="text-red-800">This ticket isn't available to you.</p></div>}
     {error && <div className={panel}><p role="alert" className="text-red-800">{error}</p><button className={button} onClick={() => setReload(n => n + 1)}>Retry</button></div>}
-    {!ticket && !error && <p role="status">Loading ticket…</p>}
+    {!ticket && !error && !unavailable && <p role="status">Loading ticket…</p>}
     {ticket && <>
       <header className={panel}>
         <p className="font-medium text-neutral-700">Ticket #{ticket.number}</p>

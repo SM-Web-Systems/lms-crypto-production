@@ -198,7 +198,7 @@ describe('support reporting', () => {
     const converted = await visit();
     const find = (q: string) => request(app).post(help + '/articles/search')
       .send({ helpSessionId: deflected, category: 'course-content', q }).expect(200);
-    await find('course course missing quiz'); // A safe phrase with no matching article.
+    await find('sponsor wallet pin'); // A safe phrase with no matching article.
     await find('private-marker@example.invalid');
     for (const session of [deflected, converted]) {
       await request(app).post(help + '/articles/cannot-sign-in/vote')
@@ -212,14 +212,14 @@ describe('support reporting', () => {
     const filtered = await request(app).get(report + '/mine').query({ ...period, handler: 'ta' }).set(auth('ta')).expect(200);
     expect(filtered.body.data).toMatchObject({ deflection: null, articles: null });
     const stored = db.prepare('SELECT term, tenant_id, total FROM support_help_search_misses').all();
-    expect(stored).toEqual([{ term: 'course course missing quiz', tenant_id: 'a', total: 1 }]);
+    expect(stored).toEqual([{ term: 'sponsor wallet pin', tenant_id: 'a', total: 1 }]);
     const monday = new Date('2026-12-14T06:00:00.000Z');
     enqueueSupportDigest(monday);
     enqueueSupportDigest(monday);
     const digests = db.prepare("SELECT recipient, html_body FROM email_outbox WHERE email_type = 'support_weekly_digest'")
       .all() as Array<{ recipient: string; html_body: string }>;
     expect(digests.map(d => d.recipient)).toEqual(['super@test.invalid']);
-    expect(digests[0].html_body).toContain('course course missing quiz');
+    expect(digests[0].html_body).toContain('sponsor wallet pin');
     expect(digests[0].html_body).not.toContain('private-marker');
   });
 });
@@ -550,6 +550,20 @@ describe('support notification delivery', () => {
     expect(deliveries(resolved.id)).toEqual([
       expect.objectContaining({ user_id: 'learner', link: '/support/tickets/' + id + '?rate=1' }),
     ]);
+  });
+});
+
+describe('SLA risk filter', () => {
+  it('leaves resolved and closed tickets out of every risk bucket', async () => {
+    const active = (await intake().expect(201)).body.data.id as string;
+    const done = (await intake('learner', { subject: 'Another question' }).expect(201)).body.data.id as string;
+    await request(app).post(`${api}/${done}/replies`).query({ view: 'staff' }).set(auth('ta')).send({ body: 'Here you go' }).expect(201);
+    await request(app).patch(`${api}/${done}/status`).set(auth('ta')).send({ status: 'resolved' }).expect(204);
+    const ids = async (slaRisk: string) => (await request(app).get(api).query({ view: 'staff', slaRisk }).set(auth('ta')).expect(200))
+      .body.data.tickets.map((ticket: { id: string }) => ticket.id);
+    expect(await ids('on_track')).toEqual([active]);
+    expect(await ids('due_soon')).not.toContain(done);
+    expect(await ids('breached')).not.toContain(done);
   });
 });
 
