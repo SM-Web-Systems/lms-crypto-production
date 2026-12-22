@@ -150,6 +150,46 @@ describe('Public contact messages (flow 2)', () => {
   });
 });
 
+describe('Public contact messages the CRM never takes', () => {
+  const staffRows = () => db.prepare("SELECT recipient FROM email_outbox WHERE email_type = 'support_contact' ORDER BY recipient").all();
+  const notified = () => (db.prepare("SELECT COUNT(*) n FROM notifications WHERE type = 'support_contact'").get() as { n: number }).n;
+
+  it('emails staff once when the CRM refuses a message, and again never', async () => {
+    enable();
+    createSupportContact({ name: 'Locked Out', email: 'locked@example.org', topic: 'access-login', message: 'I cannot sign in at all.' });
+    expect(staffRows()).toEqual([]);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 'INVALID_TOPIC' }), { status: 422 })));
+    expect(await processCrmOutbox()).toMatchObject({ rejected: 1 });
+    const recipients = staffRows();
+    expect(recipients.length).toBeGreaterThan(0);
+    const count = notified();
+    expect(count).toBe(recipients.length);
+    expect(db.prepare("SELECT html_body FROM email_outbox WHERE email_type = 'support_contact' LIMIT 1").get())
+      .not.toMatchObject({ html_body: expect.stringMatching(/Locked Out|locked@example\.org|cannot sign in/) });
+    expect(await processCrmOutbox(Date.now() + 120_000)).toMatchObject({ rejected: 0 });
+    expect(staffRows()).toEqual(recipients);
+    expect(notified()).toBe(count);
+  });
+
+  it('emails staff when delivery finally gives up, but not while it is still retrying', async () => {
+    enable();
+    createSupportContact({ name: 'Locked Out', email: 'locked@example.org', topic: 'access-login', message: 'I cannot sign in at all.' });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })));
+    expect(await processCrmOutbox()).toMatchObject({ retried: 1 });
+    expect(staffRows()).toEqual([]);
+    expect(await processCrmOutbox(Date.now() + 4 * 24 * 60 * 60_000)).toMatchObject({ failed: 1 });
+    expect(staffRows().length).toBeGreaterThan(0);
+  });
+
+  it('does not email staff for a refused ticket update', async () => {
+    enable();
+    ticket();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 422 })));
+    await processCrmOutbox();
+    expect(staffRows()).toEqual([]);
+  });
+});
+
 describe('Signed sender', () => {
   it('signs each request as the spec describes and follows the response table', async () => {
     enable();
