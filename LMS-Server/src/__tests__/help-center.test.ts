@@ -100,6 +100,17 @@ describe('Public Help Centre', () => {
     await request(app).get(`${api}/articles`).query({ limit: 101 }).expect(400);
   });
 
+  it('finds natural phrases by any word, ignoring apostrophes, and ranks title matches first', async () => {
+    const slugs = async (q: string) => (await request(app).post(searchUrl).send({ q }).expect(200))
+      .body.data.map((item: { slug: string }) => item.slug);
+    for (const q of ["video won't play", 'video play', 'wont play', 'Video won\u2019t play']) {
+      expect((await slugs(q))[0]).toBe('video-buffering');
+    }
+    expect(await slugs("cant sign in")).toContain('cannot-sign-in');
+    expect(await slugs("can't sign in")).toContain('cannot-sign-in');
+    expect(await slugs('zzzqqq xxxyyy')).toEqual([]);
+  });
+
   it('uses the same ranking, filters and literal search for JSON body and legacy GET requests', async () => {
     for (const input of [
       {},

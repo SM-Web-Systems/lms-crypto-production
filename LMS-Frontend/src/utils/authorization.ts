@@ -62,6 +62,7 @@ export function canAccessPath(user: User | null | undefined, pathname: string): 
   if (!user) return false;
   if (pathname === '/support/new') return hasCapability(user, 'support.create');
   if (pathname === '/support/tickets' || pathname.startsWith('/support/tickets/')) return hasCapability(user, 'support.view_own');
+  if (pathname === '/support/contact-requests') return hasCapability(user, 'support.system_queue');
   if (pathname === '/support/queue' || pathname.startsWith('/support/queue/')) {
     return ['support.course_queue', 'support.system_queue', 'support.billing_queue', 'support.manage']
       .some(permission => hasCapability(user, permission));

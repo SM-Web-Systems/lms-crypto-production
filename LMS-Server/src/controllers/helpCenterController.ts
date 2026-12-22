@@ -135,6 +135,8 @@ export function listCategories(_req: Request, res: Response): void {
   reply(res, categoryRows().map(publicCategory));
 }
 
+const searchFillerWords = new Set(['the', 'and', 'for', 'with', 'how', 'can', 'does', 'did', 'are', 'was', 'not', 'you', 'its', 'but', 'why', 'what', 'when', 'my', 'me', 'to', 'of', 'in', 'on', 'is', 'it', 'an', 'do']);
+
 function matchingPublicArticles({ q = '', category = '', limit }: Record<string, unknown>) {
   if (typeof q !== 'string' || q.length > 200 || typeof category !== 'string' || category.length > 120) {
     return invalid('Invalid search or category filter');
@@ -143,17 +145,28 @@ function matchingPublicArticles({ q = '', category = '', limit }: Record<string,
     return invalid('Limit must be between 1 and 100');
   }
   const term = q.trim();
-  const pattern = '%' + term.replace(/[\\%_]/g, '\\$&') + '%';
+  // Match on any word, ignoring apostrophes (can't = cant, won't = wont) and filler words,
+  // and rank articles by how many words they match, title first.
+  const fold = (value: string) => value.toLowerCase().replace(/['\u2019\u2018`]/g, '');
+  const split = [...new Set(fold(term).split(/[^\p{L}\p{N}]+/u).filter(word => word.length > 1 && !searchFillerWords.has(word)))].slice(0, 8);
+  // A query made only of symbols or filler words still searches for the literal text.
+  const words = split.length || !term ? split : [fold(term)];
+  const params: Record<string, string | number> = { category, term, limit: limit ?? -1 };
+  const like = (column: string, index: number) =>
+    `(CASE WHEN replace(replace(replace(lower(${column}), '''', ''), char(8217), ''), char(8216), '') LIKE @w${index} ESCAPE '\\' THEN 1 ELSE 0 END)`;
+  const scores = words.map((word, index) => {
+    params['w' + index] = '%' + word.replace(/[\\%_]/g, '\\$&') + '%';
+    return `(3 * ${like('a.title', index)} + 2 * ${like('a.keywords', index)} + ${like('a.body_md', index)})`;
+  });
+  const score = scores.length ? scores.join(' + ') : '0';
   const rows = db.prepare(`
-    SELECT a.id, a.slug, a.title, a.category_id, c.slug AS category_slug
+    SELECT a.id, a.slug, a.title, a.category_id, c.slug AS category_slug, (${score}) AS match_score
     ${publicArticles}
     AND (@category = '' OR c.slug = @category)
-    AND (@term = '' OR a.title LIKE @pattern ESCAPE '\\'
-      OR a.keywords LIKE @pattern ESCAPE '\\' OR a.body_md LIKE @pattern ESCAPE '\\')
-    ORDER BY (a.title = @term COLLATE NOCASE) DESC,
-      (a.title LIKE @pattern ESCAPE '\\') DESC, a.title COLLATE NOCASE, a.slug
+    AND (@term = '' OR (${score}) > 0)
+    ORDER BY (a.title = @term COLLATE NOCASE) DESC, match_score DESC, a.title COLLATE NOCASE, a.slug
     LIMIT @limit
-  `).all({ category, term, pattern, limit: limit ?? -1 }) as Article[];
+  `).all(params) as Article[];
   return rows.map(articleSummary);
 }
 

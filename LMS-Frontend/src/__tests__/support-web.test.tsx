@@ -4,6 +4,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TicketDetail } from '../services/supportService';
 import type { User } from '../types/api';
+import { ApiRequestError } from '../utils/apiError';
+import { canAccessPath } from '../utils/authorization';
 
 const mocks = vi.hoisted(() => ({
   user: null as User | null, get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(),
@@ -146,5 +148,20 @@ describe('Helpdesk web routes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add internal note' }));
     expect(await screen.findByText('Reproduced the issue.')).toBeInTheDocument();
     expect(mocks.post).toHaveBeenCalledWith(detailApi + '/notes', { body: 'Reproduced the issue.' });
+  });
+  it('shows a plain message with no retry for a ticket the account cannot see', async () => {
+    mocks.user = { ...mocks.user!, permissions: ['support.course_queue', 'support.view_own'] } as User;
+    mocks.get.mockImplementation(async () => { throw new ApiRequestError({ message: 'Ticket or attachment not found', status: 404 }); });
+    routes('/support/queue/ticket-1');
+    expect(await screen.findByText("This ticket isn't available to you.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Back to support queue' })).toBeInTheDocument();
+  });
+
+  it('keeps the contact request page for people who work the system queue', () => {
+    const base = mocks.user!;
+    expect(canAccessPath(base, '/support/contact-requests')).toBe(false);
+    expect(canAccessPath({ ...base, permissions: ['support.course_queue'] } as User, '/support/contact-requests')).toBe(false);
+    expect(canAccessPath({ ...base, permissions: ['support.system_queue'] } as User, '/support/contact-requests')).toBe(true);
   });
 });
