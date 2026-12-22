@@ -6,6 +6,8 @@ import {
 } from '../services/courseYouTubeConnections.js';
 import { YOUTUBE_CALLBACK_PATH, courseYouTubeConfig, youtubeFeatureEnabled } from '../services/courseYouTubeOAuth.js';
 import type { AuthRequest } from '../types/index.js';
+import { AppError } from '../middleware/errorHandler.js';
+import logger from '../utils/logger.js';
 
 const router = Router();
 const browserCookie = 'lms_course_youtube_oauth';
@@ -41,14 +43,20 @@ router.post('/connections/:kind/start', authRate, (req: AuthRequest, res: Respon
 
 router.get('/callback', authRate, async (req: AuthRequest, res: Response, next: NextFunction) => {
   res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  let config: ReturnType<typeof courseYouTubeConfig>;
+  try { config = courseYouTubeConfig(); } catch (error) { next(error); return; }
+  const redirect = new URL('/profile', config.frontendOrigin);
   try {
-    const config = courseYouTubeConfig();
     const status = await finishYouTubeConnection(req.user!.userId, req.authToken!, req.query.state, browserToken(req), req.query.code);
-    res.clearCookie(browserCookie, flowCookie(config.callbackUrl.startsWith('https:')));
-    const redirect = new URL('/profile', config.frontendOrigin);
     redirect.searchParams.set('youtube', status);
-    res.redirect(303, redirect.href);
-  } catch (error) { next(error); }
+  } catch (error) {
+    // This is a browser navigation back from Google: show the profile page with a message, not a JSON error.
+    const status = error instanceof AppError ? error.statusCode : 500;
+    logger.warn(`YouTube channel callback refused (${status})`);
+    redirect.searchParams.set('youtube', 'failed');
+  }
+  res.clearCookie(browserCookie, flowCookie(config.callbackUrl.startsWith('https:')));
+  res.redirect(303, redirect.href);
 });
 
 router.delete('/connections/:kind', authRate, async (req: AuthRequest, res: Response, next: NextFunction) => {

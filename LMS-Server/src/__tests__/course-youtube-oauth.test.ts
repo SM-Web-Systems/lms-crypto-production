@@ -95,11 +95,11 @@ describe('Course YouTube channel links', () => {
     challenge = flow.url.searchParams.get('code_challenge');
     expect(flow.url.searchParams.get('scope')).toBe(YOUTUBE_READ_SCOPE);
     expect(flow.url.searchParams.get('code_challenge_method')).toBe('S256');
-    await callback(auth, { ...flow, cookie: '' }).expect(401);
-    await callback(owner.newToken(), flow).expect(401);
+    await callback(auth, { ...flow, cookie: '' }).expect(303).expect('Location', 'http://localhost:5173/profile?youtube=failed');
+    await callback(owner.newToken(), flow).expect(303).expect('Location', 'http://localhost:5173/profile?youtube=failed');
     expect(tokensIssued).toBe(0);
     await callback(auth, flow).expect(303).expect('Location', 'http://localhost:5173/profile?youtube=linked');
-    await callback(auth, flow).expect(401);
+    await callback(auth, flow).expect(303).expect('Location', 'http://localhost:5173/profile?youtube=failed');
     const row = db.prepare('SELECT sealed_tokens FROM course_youtube_connections WHERE owner_id = ?').get(owner.id) as { sealed_tokens: string };
     expect(row.sealed_tokens).not.toMatch(/fixture-access|fixture-refresh/);
     const overview = await request(app).get(`${api}/connections`).set('Authorization', auth).expect(200);
@@ -113,10 +113,10 @@ describe('Course YouTube channel links', () => {
     const admin = actor('admin', true).newToken();
     await request(app).post(`${api}/connections/creator/start`).set('Authorization', student).expect(403);
     await request(app).post(`${api}/connections/platform/start`).set('Authorization', ordinaryAdmin).expect(403);
-    await callback(admin, await start(admin, 'platform')).expect(403);
+    await callback(admin, await start(admin, 'platform')).expect(303).expect('Location', 'http://localhost:5173/profile?youtube=failed');
     expect(db.prepare('SELECT slot FROM course_youtube_connections').all()).toEqual([]);
     selectedChannel = platformChannel;
-    await callback(admin, await start(admin, 'platform')).expect(303);
+    await callback(admin, await start(admin, 'platform')).expect(303).expect('Location', 'http://localhost:5173/profile?youtube=linked');
     const overview = await request(app).get(`${api}/connections`).set('Authorization', ordinaryAdmin).expect(200);
     expect(overview.body.data).toMatchObject({ platform: { channelId: platformChannel }, canManagePlatform: false });
   });

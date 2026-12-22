@@ -17,6 +17,7 @@ import type { QuizCompletion } from '../types/quiz';
 import { RoleRequestPanel } from '../components/RoleRequestPanel';
 import AmmaWalletConnection from '../components/AmmaWalletConnection';
 import GitHubCourseConnection from '../components/GitHubCourseConnection';
+import YouTubeChannelConnection from '../components/YouTubeChannelConnection';
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -333,6 +334,9 @@ const Profile: React.FC = () => {
               {!isViewingOther && <AmmaWalletConnection user={user} errorCode={searchParams.get('wallet_error')} />}
               {!isViewingOther && user.permissions?.includes('course.create') && (
                 <GitHubCourseConnection outcome={searchParams.get('github')} />
+              )}
+              {!isViewingOther && user.permissions?.includes('course.manage') && (
+                <YouTubeChannelConnection outcome={searchParams.get('youtube')} />
               )}
 
               {/* Fields */}

@@ -203,6 +203,8 @@ export function gitHubConnection(req: AuthRequest, res: Response, next: NextFunc
         installationUrl: config ? `https://github.com/apps/${config.appSlug}/installations/new` : null,
         backupOrg: config ? process.env.GITHUB_COURSE_BACKUP_ORG || null : null,
         templateUrl: template?.origin === 'https://github.com' ? template.href : null,
+        // Creators upload private video originals before they reference them in course.json.
+        videoOriginalsEnabled: Boolean(config) && process.env.GITHUB_COURSE_VIDEO_ENABLED === 'true',
       },
     });
   } catch (error) {

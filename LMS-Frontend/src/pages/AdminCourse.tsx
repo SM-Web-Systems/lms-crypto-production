@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import GitHubCourseImport from '../components/GitHubCourseImport';
+import CourseVideoPanel from '../components/CourseVideoPanel';
 import { Card, CardContent } from '../components/Card';
 import { Button } from '../components/Button';
 import Input, { TextArea } from '../components/Input';
@@ -1492,6 +1493,8 @@ const AdminCourse: React.FC = () => {
                   onChanged={() => loadCourses({ silent: true })}
                 />
               )}
+
+              {editingId && <CourseVideoPanel courseId={editingId} userId={user?.id} />}
 
               {editingId && <CourseTAPanel courseId={editingId} isAdmin={!!user?.adminTier} />}
 
