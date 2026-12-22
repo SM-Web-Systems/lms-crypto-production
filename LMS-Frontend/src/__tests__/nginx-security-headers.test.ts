@@ -26,12 +26,20 @@ describe('nginx.docker.conf security headers', () => {
     const csp = headerValue('Content-Security-Policy-Report-Only') ?? '';
     const directive = (name: string) => csp.split(';').map(d => d.trim()).find(d => d.startsWith(`${name} `));
     expect(directive('default-src')).toBe("default-src 'self'");
-    expect(directive('script-src')).toBe("script-src 'self'");
+    // Cloudflare Web Analytics beacon (injected by the Cloudflare proxy) is the only third-party script.
+    expect(directive('script-src')).toBe("script-src 'self' https://static.cloudflareinsights.com");
     // Markdown lessons, flashcards and mind maps are fetched from GitHub raw files (MarkdownViewer).
-    expect(directive('connect-src')).toBe("connect-src 'self' https://raw.githubusercontent.com");
+    // Cloudflare Web Analytics posts page views to cloudflareinsights.com.
+    expect(directive('connect-src')).toBe("connect-src 'self' https://raw.githubusercontent.com https://cloudflareinsights.com");
     expect(directive('base-uri')).toBe("base-uri 'self'");
     expect(directive('frame-ancestors')).toBe("frame-ancestors 'self'");
     expect(directive('report-uri')).toBe('report-uri /api/v1/csp-report');
+  });
+
+  it('keeps the commented enforce line identical to the Report-Only policy', () => {
+    const raw = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../nginx.docker.conf'), 'utf8');
+    const enforce = raw.match(/#\s*add_header Content-Security-Policy\s+"([^"]+)"/)?.[1];
+    expect(enforce).toBe(headerValue('Content-Security-Policy-Report-Only'));
   });
 
   it('turns off browser features the LMS never uses', () => {

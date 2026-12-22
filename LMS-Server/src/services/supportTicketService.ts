@@ -15,6 +15,7 @@ import { getSupportCalendar, supportBusinessMillisecondsBetween, supportDeadline
 import { firstStaffedSupportLevel } from './supportRoutingService.js';
 import { claimSupportHelpSession } from './supportHelpTelemetry.js';
 import { enqueueSupportEvent } from './supportNotificationService.js';
+import { onSupportTicketEvent } from './crmTicketSync.js';
 
 export const supportStatuses = ['open', 'in_progress', 'waiting_on_user', 'resolved', 'closed'] as const;
 export const supportPriorities = ['low', 'normal', 'high', 'urgent'] as const;
@@ -171,6 +172,7 @@ export function recordEvent(ticket: SupportTicket, actorId: string | null, side:
       ticket.resolution_cycle, ticket.first_response_due, ticket.resolve_due, event.dedupeKey ?? null, at],
   );
   if (result && event.notify !== false) enqueueSupportEvent(eventId);
+  if (result) onSupportTicketEvent(ticket.id, event.type, at);
 }
 
 function writeMessage(ticket: SupportTicket, actor: SupportActor, body: string, internal: boolean, at: string, attachment?: Attachment): string {

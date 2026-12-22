@@ -13,6 +13,7 @@ import submissionsRoutes from './routes/submissions.js';
 import analyticsRoutes from './routes/analytics.js';
 import helpCenterRoutes from './routes/helpCenter.js';
 import supportTicketRoutes from './routes/supportTickets.js';
+import crmActionsRoutes from './routes/crmActions.js';
 import courseContentRoutes from './routes/courseContent.js';
 import documentsRoutes from './routes/documents.js';
 import forumRoutes from './routes/forum.js';
@@ -264,6 +265,9 @@ app.use('/api/v1/webhooks', webhookRoutes);
 
 // CSP violation reports (own small JSON parser and rate limit; before the global body parser).
 app.use('/api/v1', cspReportRoutes);
+
+// CRM ticket actions (shared CRM spec, flow 3): signed over the raw body, so before the global body parser.
+app.use('/internal/crm', crmActionsRoutes);
 
 // Body parsing middleware
 app.use(express.json({ limit: '1mb' }));

@@ -9,6 +9,12 @@ import { runInScreenBack } from '@/utils/navigation';
 let mockSessionError: string | null = null;
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ sessionError: mockSessionError }) }));
 jest.mock('@/services/courseService');
+let mockSaved: any[] = [];
+jest.mock('@/services/offlineLearningNative', () => ({
+  supportsOfflineLearning: true,
+  offlineLearning: { subscribe: () => () => undefined, getSnapshot: () => 0, view: () => Promise.resolve({ courses: mockSaved, notice: null }) },
+}));
+jest.mock('@/components/OfflineLearningPanel', () => ({ OfflineLearningPanel: () => null }));
 jest.spyOn(courseCompletionService,'getLessonCompletions');
 jest.spyOn(courseCompletionService,'markLessonComplete');
 jest.spyOn(courseCompletionService,'updateProgress');
@@ -25,7 +31,7 @@ const course={id:'c',title:'Learning',weeks:[
   {id:'w2',title:'Practice week',order:2,sections:[{id:'s2',title:'Practice section',items:[{id:'assignment',title:'Practice work',type:'assignment' as const}]}]},
   {id:'w1',title:'Foundations week',order:1,sections:[{id:'s1',title:'Learn',items:[{id:'audio',title:'Listen',type:'audio' as const,url:'https://example.com/a.mp3'}]}]},
 ]};
-beforeEach(()=>{jest.clearAllMocks();mockSessionError=null;mockCourse.fetchCourses.mockResolvedValue([{...course,weeks:getCourseWeeks(course)}]);mockProgress.markLessonComplete.mockResolvedValue(undefined);mockProgress.getLessonCompletions.mockResolvedValue([{itemId:'audio',completedAt:null,progressPct:30,lastPositionS:45}]);});
+beforeEach(()=>{jest.clearAllMocks();mockSessionError=null;mockSaved=[];mockCourse.fetchCourses.mockResolvedValue([{...course,weeks:getCourseWeeks(course)}]);mockProgress.markLessonComplete.mockResolvedValue(undefined);mockProgress.getLessonCompletions.mockResolvedValue([{itemId:'audio',completedAt:null,progressPct:30,lastPositionS:45}]);});
 
 describe('course weeks and restored progress',()=>{
   it('opens the first ordered week, switches to the next, and does not refetch on selection',async()=>{
@@ -63,6 +69,21 @@ describe('course weeks and restored progress',()=>{
     fireEvent.press(screen.getByText('Listen'));
     await waitFor(()=>expect(screen.getByText('Viewing Listen')).toBeTruthy());
     expect(screen.queryByText('Loading lesson progress…')).toBeNull();
+  });
+  it('shows the saved copy\'s progress when the course is opened offline',async()=>{
+    mockProgress.getLessonCompletions.mockRejectedValue(new Error(offline));
+    mockSaved=[{deadline:0,pending:[{idempotencyKey:'k',leaseId:'l',contentVersion:'v',itemId:'assignment',kind:'complete'}],
+      pack:{course:{id:'c',title:'Learning',sections:[]},progress:[{itemId:'audio',completedAt:null,progressPct:55,lastPositionS:10}]}}];
+    render(<CourseScreen/>);
+    await waitFor(()=>expect(screen.getByText('55% in progress')).toBeTruthy());
+    expect(screen.queryByText('Not completed')).toBeNull();
+    fireEvent.press(screen.getByText('Practice week'));
+    await waitFor(()=>expect(screen.getByText('Completed')).toBeTruthy());
+  });
+  it('prefers server progress once it loads',async()=>{
+    mockSaved=[{deadline:0,pending:[],pack:{course:{id:'c',title:'Learning',sections:[]},progress:[{itemId:'audio',completedAt:null,progressPct:55,lastPositionS:10}]}}];
+    render(<CourseScreen/>);
+    await waitFor(()=>expect(screen.getByText('30% in progress')).toBeTruthy());
   });
   it('does not show a failed write as complete and retries it without losing the lesson',async()=>{
     mockProgress.markLessonComplete.mockRejectedValueOnce(new Error('Completion offline'));

@@ -7,12 +7,15 @@ import { helpService, type HelpCategory } from '../services/helpService';
 import { ticketPriorities, ticketStatuses, type TicketFilters } from '../services/supportService';
 import { getErrorMessage } from '../utils/apiError';
 import type { Course } from '../types/course';
+import { useAuth } from '../context/useAuth';
+import { hasCapability } from '../utils/authorization';
 
 export default function SupportQueue() {
   const [filters, setFilters] = useState<TicketFilters>({});
   const [categories, setCategories] = useState<HelpCategory[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [error, setError] = useState('');
+  const { user } = useAuth();
   useEffect(() => {
     const abort = new AbortController();
     void Promise.allSettled([helpService.listCategories(abort.signal), courseService.getAll()]).then(([topics, assigned]) => {
@@ -31,7 +34,11 @@ export default function SupportQueue() {
   return <div className="mx-auto max-w-5xl space-y-5 text-neutral-900">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h1 className="text-3xl font-bold">Support queue</h1>
-      <Link to="/support/tickets" className="inline-flex min-h-11 items-center font-medium text-primary-dark underline">My tickets</Link>
+      <div className="flex flex-wrap gap-4">
+        {hasCapability(user, 'support.system_queue') &&
+          <Link to="/support/contact-requests" className="inline-flex min-h-11 items-center font-medium text-primary-dark underline">Contact requests</Link>}
+        <Link to="/support/tickets" className="inline-flex min-h-11 items-center font-medium text-primary-dark underline">My tickets</Link>
+      </div>
     </div>
     <fieldset className="rounded-xl border border-neutral-200 bg-white p-4">
       <legend className="px-1 font-semibold">Filter tickets</legend>

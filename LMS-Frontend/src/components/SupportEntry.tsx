@@ -4,6 +4,18 @@ import { useAuth } from '../context/useAuth';
 import { supportService } from '../services/supportService';
 import { hasCapability } from '../utils/authorization';
 
+/** Carry the Help Centre category to the contact page so its topic is preselected. */
+function withTopic(href: string, category?: string): string {
+  if (!category) return href;
+  try {
+    const url = new URL(href);
+    url.searchParams.set('topic', category);
+    return url.href;
+  } catch {
+    return href;
+  }
+}
+
 export default function SupportEntry({ category, courseId, article }: {
   category?: string; courseId?: string; article?: string;
 }) {
@@ -23,7 +35,7 @@ export default function SupportEntry({ category, courseId, article }: {
   const style = 'inline-flex min-h-11 items-center rounded-lg border border-neutral-400 px-4 font-medium text-primary-dark hover:bg-neutral-50';
   if (isLoading) return null;
   if (!user) {
-    return contact?.signedOutUrl ? <a className={style} href={contact.signedOutUrl}>Contact support</a>
+    return contact?.signedOutUrl ? <a className={style} href={withTopic(contact.signedOutUrl, category)}>Contact support</a>
       : <Link className={style} to="/login">Sign in for support</Link>;
   }
   if (!hasCapability(user, 'support.create')) return null;
