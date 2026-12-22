@@ -36,7 +36,7 @@ export interface RequesterTicketSummary {
 }
 export interface RequesterTicket extends RequesterTicketSummary {
   rating: number | null;
-  actions: { reply: boolean; rate: boolean };
+  actions: { reply: boolean; rate: boolean; status?: ('resolved' | 'closed')[] };
   messages: {
     id: string;
     body: string;
@@ -146,6 +146,9 @@ export const supportService = {
       `${ticketPath(id)}/replies`, ticketBody({ body }, attachment), { params: own },
     );
     return assertApiSuccess(response, 'Could not send your reply.');
+  },
+  async updateStatus(id: string, status: 'resolved' | 'closed') {
+    await api.patch(`${ticketPath(id)}/status`, { status }, { params: own });
   },
   async rate(id: string, score: number) {
     await api.put(`${ticketPath(id)}/rating`, { score });

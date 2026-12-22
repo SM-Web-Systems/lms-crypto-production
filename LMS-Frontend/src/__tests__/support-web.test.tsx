@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TicketDetail } from '../services/supportService';
+import type { TicketDetail, TicketStatus } from '../services/supportService';
 import type { User } from '../types/api';
 import { ApiRequestError } from '../utils/apiError';
 import { canAccessPath } from '../utils/authorization';
@@ -131,6 +131,21 @@ describe('Helpdesk web routes', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save rating' }));
     expect(await screen.findByText('Rating saved.')).toBeInTheDocument();
     expect(mocks.put).toHaveBeenCalledWith(detailApi + '/rating', { score: 5 });
+  });
+
+  it('lets the requester mark an open ticket solved and then close it, without staff controls', async () => {
+    ticket = { ...ticket, status: 'in_progress', actions: { ...ticket.actions, status: ['resolved'] } };
+    mocks.patch.mockImplementation(async (_url: string, body: { status: TicketStatus }) => {
+      ticket = { ...ticket, status: body.status, actions: { ...ticket.actions, status: body.status === 'resolved' ? ['closed'] : [] } };
+      return wrap({});
+    });
+    routes('/support/tickets/ticket-1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Mark as solved' }));
+    expect(mocks.patch).toHaveBeenCalledWith(detailApi + '/status', { status: 'resolved' }, { params: { view: 'own' } });
+    await userEvent.click(await screen.findByRole('button', { name: 'Close ticket' }));
+    expect(mocks.patch).toHaveBeenLastCalledWith(detailApi + '/status', { status: 'closed' }, { params: { view: 'own' } });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Close ticket' })).toBeNull());
+    expect(screen.queryByRole('heading', { name: 'Staff actions' })).toBeNull();
   });
 
   it('scopes staff filters and notes to the staff API', async () => {

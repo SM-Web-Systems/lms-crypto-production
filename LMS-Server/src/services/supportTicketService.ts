@@ -103,6 +103,10 @@ const transitions: Record<TicketStatus, readonly TicketStatus[]> = {
   resolved: ['closed'],
   closed: [],
 };
+/** What the person who raised a ticket may do: mark it solved while it is open, then close it once resolved. */
+const requesterTransitions: Record<TicketStatus, readonly TicketStatus[]> = {
+  open: ['resolved'], in_progress: ['resolved'], waiting_on_user: ['resolved'], resolved: ['closed'], closed: [],
+};
 const reopenWindow = 7 * 24 * 60 * 60 * 1000;
 
 export function supportInputError(message: string): never {
@@ -359,8 +363,8 @@ export function getSupportTicket(actor: SupportActor, id: string, view: View) {
     ...ticketDto(ticket, view), context: JSON.parse(ticket.context_json), rating: rating?.score ?? null,
     actions: {
       reply: ticket.status !== 'closed' && (staff || ticket.status !== 'resolved' || canReopen(ticket, Date.now())),
-      rate: !staff && ticket.status === 'resolved', note: staff && ticket.status !== 'closed',
-      status: staff ? transitions[ticket.status] : [],
+      rate: !staff && (ticket.status === 'resolved' || ticket.status === 'closed'), note: staff && ticket.status !== 'closed',
+      status: staff ? transitions[ticket.status] : requesterTransitions[ticket.status],
       assign: staff && ticket.status !== 'closed' && (canWorkAdministrativeQueue(actor, ticket) ||
         (ticket.queue === 'course' && courseSupportRole(actor, ticket) === 'lecturer')),
       escalate: staff && ticket.escalation_level < 3 && ticket.status !== 'closed' && ticket.status !== 'resolved' &&
@@ -481,6 +485,15 @@ export function setSupportStatus(actor: SupportActor, id: string, status: Ticket
   }).immediate();
 }
 
+export function setRequesterTicketStatus(actor: SupportActor, id: string, status: TicketStatus): void {
+  db.transaction(() => {
+    const ticket = visibleTicket(actor, id, 'own');
+    if (status === ticket.status) return;
+    if (!requesterTransitions[ticket.status].includes(status)) return conflict('That status change is unavailable');
+    changeStatus(ticket, actor.id, 'requester', status, now());
+  }).immediate();
+}
+
 export function getAssignableSupportStaff(actor: SupportActor, id: string) {
   const ticket = visibleTicket(actor, id, 'staff');
   const potential = query<{ id: string; name: string }>(
@@ -572,7 +585,7 @@ export function rateSupportTicket(actor: SupportActor, id: string, score: number
   db.transaction(() => {
     const ticket = visibleTicket(actor, id, 'own');
     if (!canRateTicket(actor, ticket)) return denied();
-    if (ticket.status !== 'resolved') return conflict('Only a resolved ticket can be rated');
+    if (ticket.status !== 'resolved' && ticket.status !== 'closed') return conflict('Only a resolved ticket can be rated');
     if (!Number.isInteger(score) || score < 1 || score > 5) return supportInputError('Score must be an integer from 1 to 5');
     const current = queryOne<{ score: number }>('SELECT score FROM support_ticket_ratings WHERE ticket_id = ?', [id]);
     if (current?.score === score) return;

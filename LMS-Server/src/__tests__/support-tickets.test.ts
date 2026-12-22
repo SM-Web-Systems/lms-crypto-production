@@ -631,3 +631,69 @@ describe('support email wording', () => {
     expect(outbox('extended').subject).toBe(`[#${billing.body.data.number}] Support request \u2013 New request`);
   });
 });
+
+describe('requester solving and closing their own ticket', () => {
+  const own = { view: 'own' };
+
+  it('lets the requester mark an open ticket solved, then close it, and nothing else', async () => {
+    const id = (await intake().expect(201)).body.data.id as string;
+    const url = `${api}/${id}/status`;
+    const detail = () => request(app).get(`${api}/${id}`).set(auth('learner'));
+    expect((await detail()).body.data.actions.status).toEqual(['resolved']);
+    for (const status of ['in_progress', 'waiting_on_user']) {
+      await request(app).patch(url).query(own).set(auth('learner')).send({ status }).expect(409);
+    }
+    await request(app).patch(url).query(own).set(auth('learner')).send({ status: 'closed' }).expect(409);
+    await request(app).patch(url).query(own).set(auth('other')).send({ status: 'resolved' }).expect(404);
+    await request(app).patch(url).query(own).set(auth('learner')).send({ status: 'resolved' }).expect(204);
+    expect(row(id)).toMatchObject({ status: 'resolved' });
+    expect(row(id).resolved_at).not.toBeNull();
+    expect(events(id)).toContainEqual(expect.objectContaining({
+      type: 'status_changed', actor_side: 'requester', actor_id: 'learner', from_value: 'open', to_value: 'resolved' }));
+    // Repeating the same change is a no-op, not a second event.
+    await request(app).patch(url).query(own).set(auth('learner')).send({ status: 'resolved' }).expect(204);
+    expect(events(id).filter(event => event.to_value === 'resolved')).toHaveLength(1);
+    expect((await detail()).body.data.actions).toMatchObject({ status: ['closed'], rate: true });
+    await request(app).put(`${api}/${id}/rating`).set(auth('learner')).send({ score: 5 }).expect(204);
+    await request(app).patch(url).query(own).set(auth('learner')).send({ status: 'closed' }).expect(204);
+    expect(row(id).status).toBe('closed');
+    expect((await detail()).body.data.actions).toMatchObject({ status: [], rate: true, reply: false });
+    await request(app).put(`${api}/${id}/rating`).set(auth('learner')).send({ score: 4 }).expect(204);
+    await request(app).patch(url).query(own).set(auth('learner')).send({ status: 'resolved' }).expect(409);
+  });
+
+  it('can be solved while waiting on the user, and a later reply still reopens within the window', async () => {
+    const id = (await intake().expect(201)).body.data.id as string;
+    await request(app).post(`${api}/${id}/replies`).query({ view: 'staff' }).set(auth('ta')).send({ body: 'More detail?' }).expect(201);
+    await request(app).patch(`${api}/${id}/status`).set(auth('ta')).send({ status: 'waiting_on_user' }).expect(204);
+    await request(app).patch(`${api}/${id}/status`).query(own).set(auth('learner')).send({ status: 'resolved' }).expect(204);
+    expect(row(id).status).toBe('resolved');
+    await request(app).post(`${api}/${id}/replies`).set(auth('learner')).send({ body: 'Actually it is back' }).expect(201);
+    expect(row(id)).toMatchObject({ status: 'in_progress', resolution_cycle: 2 });
+  });
+
+  it('tells the assigned staff, never the requester, and records no first response', async () => {
+    const id = (await intake().expect(201)).body.data.id as string;
+    await request(app).patch(`${api}/${id}/status`).query(own).set(auth('learner')).send({ status: 'resolved' }).expect(204);
+    const solved = events(id).find(item => item.type === 'status_changed')!;
+    const users = (db.prepare('SELECT user_id FROM support_event_deliveries WHERE event_id = ?').all(solved.id) as { user_id: string }[])
+      .map(item => item.user_id);
+    expect(users).toContain('ta');
+    expect(users).not.toContain('learner');
+    expect(row(id).first_responded_at).toBeNull();
+  });
+
+  it('does not let the owner use the staff side, and keeps staff requesters on their own side', async () => {
+    const mine = (await intake('lecturer').expect(201)).body.data.id as string;
+    const url = `${api}/${mine}/status`;
+    await request(app).patch(url).set(auth('lecturer')).send({ status: 'resolved' }).expect(404);
+    await request(app).patch(url).query({ view: 'staff' }).set(auth('lecturer')).send({ status: 'resolved' }).expect(404);
+    expect((await request(app).get(`${api}/${mine}`).set(auth('lecturer')).expect(200)).body.data.actions.status).toEqual(['resolved']);
+    await request(app).patch(url).query(own).set(auth('lecturer')).send({ status: 'resolved' }).expect(204);
+    expect(row(mine).status).toBe('resolved');
+    // A learner cannot reach the staff transitions with the own flag, and staff cannot use it on someone else's ticket.
+    const theirs = (await intake().expect(201)).body.data.id as string;
+    await request(app).patch(`${api}/${theirs}/status`).query(own).set(auth('ta')).send({ status: 'resolved' }).expect(404);
+    await request(app).patch(`${api}/${theirs}/status`).set(auth('learner')).send({ status: 'resolved' }).expect(404);
+  });
+});
