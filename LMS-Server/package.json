@@ -100,6 +100,7 @@
     "vitest": "^5.1.1"
   },
   "overrides": {
+    "axios": "1.23.0",
     "swagger-jsdoc": {
       "glob": "14.0.6"
     },

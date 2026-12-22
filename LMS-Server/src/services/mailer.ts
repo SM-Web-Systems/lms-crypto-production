@@ -13,6 +13,8 @@ import type { Transporter } from 'nodemailer';
 
 const URGENT_PER_SECOND = 2;
 const BULK_PER_SECOND = 2;
+// The mail server closes a session after 10 messages (452 4.4.5), so recycle each connection well before that.
+const MESSAGES_PER_CONNECTION = 8;
 
 function create(rateLimit: number): Transporter {
   return nodemailer.createTransport({
@@ -24,7 +26,7 @@ function create(rateLimit: number): Transporter {
     tls: { servername: 'mail.smwebsystems.com' }, // FIND-027-01: proper TLS validation (CRM pattern)
     pool: true,
     maxConnections: 1,
-    maxMessages: 100,
+    maxMessages: MESSAGES_PER_CONNECTION,
     rateDelta: 1000,
     rateLimit,
   });
@@ -47,4 +49,4 @@ export function bulkTransport(): Transporter | null {
   return bulk;
 }
 
-export const mailRates = { urgent: URGENT_PER_SECOND, bulk: BULK_PER_SECOND };
+export const mailRates = { urgent: URGENT_PER_SECOND, bulk: BULK_PER_SECOND, messagesPerConnection: MESSAGES_PER_CONNECTION };

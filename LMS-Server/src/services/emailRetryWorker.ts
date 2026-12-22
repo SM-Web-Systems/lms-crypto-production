@@ -31,6 +31,16 @@ interface OutboxEntry {
   max_retries: number;
 }
 
+/** A temporary refusal, such as 452 "too many messages in this session" or a dropped connection, says nothing about the email. */
+const temporaryCodes = new Set(['ECONNECTION', 'ESOCKET', 'ETIMEDOUT', 'ECONNRESET', 'EDNS']);
+export function isTemporarySmtpFailure(err: unknown): boolean {
+  const { responseCode, code } = (err ?? {}) as { responseCode?: unknown; code?: unknown };
+  return (typeof responseCode === 'number' && responseCode >= 400 && responseCode < 500) ||
+    (typeof code === 'string' && temporaryCodes.has(code));
+}
+/** Temporary refusals do not use up a retry, but nothing is retried forever. */
+const giveUpAfterHours = 24;
+
 let timer: ReturnType<typeof setInterval> | null = null;
 
 export async function processEmailRetryQueue(): Promise<RetryResult> {
@@ -93,6 +103,23 @@ export async function processEmailRetryQueue(): Promise<RetryResult> {
       result.succeeded++;
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown error';
+      if (isTemporarySmtpFailure(err)) {
+        // Keep the retry budget for real failures. Give up only when the email has waited a day, and stop this run
+        // so the rest of the queue is not thrown at a server that just asked us to slow down.
+        const expired = db.prepare(
+          `SELECT 1 FROM email_outbox WHERE id = ? AND created_at < datetime('now', '-${giveUpAfterHours} hours')`,
+        ).get(entry.id);
+        if (expired) {
+          db.prepare(`UPDATE email_outbox SET status = 'abandoned', last_attempt_at = datetime('now'),
+            abandoned_at = datetime('now'), error_message = ? WHERE id = ?`).run(message, entry.id);
+          result.abandoned++;
+        } else {
+          db.prepare(`UPDATE email_outbox SET status = 'failed', last_attempt_at = datetime('now'), error_message = ?
+            WHERE id = ?`).run(message, entry.id);
+        }
+        logger.warn({ module: 'emailRetryWorker', err: message }, 'Mail server refused temporarily; will try again later');
+        break;
+      }
       const newRetryCount = entry.retry_count + 1;
 
       if (newRetryCount >= entry.max_retries) {
