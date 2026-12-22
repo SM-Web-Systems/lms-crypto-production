@@ -4,6 +4,8 @@ import { useRouter } from 'expo-router';
 import { Button } from '@/components/ui/Button';
 import { Ionicons } from '@expo/vector-icons';
 import { useLessonProgress } from '@/hooks/useLessonProgress';
+import { useSavedProgress } from '@/hooks/useSavedProgress';
+import { mergeProgress } from '@/utils/savedProgress';
 import { courseService } from '@/services/courseService';
 import { MaterialViewer } from '@/components/MaterialViewer';
 import { LoadingView } from '@/components/LoadingView';
@@ -28,6 +30,10 @@ export default function CourseScreen() {
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
   const selectedCourse = courses.find((course) => course.id === selectedCourseId) ?? null;
   const learning = useLessonProgress(selectedCourse?.id);
+  // Until the server's progress loads (it never does offline), show the progress saved with the offline copy.
+  const savedProgress = useSavedProgress(selectedCourse?.id, learning.loading);
+  const records = useMemo(() => learning.loading ? mergeProgress(savedProgress, learning.records) : learning.records,
+    [learning.loading, learning.records, savedProgress]);
   const [selectedWeekId, setSelectedWeekId] = useState<string | null>(null);
   const [selectedMaterial, setSelectedMaterial] = useState<{ section: CourseSection; item: CourseItem } | null>(null);
   const { sessionError } = useAuth();
@@ -200,7 +206,7 @@ export default function CourseScreen() {
                     <Pressable
                       key={item.id}
                       accessibilityRole="button"
-                      accessibilityLabel={`${item.title}, ${item.type}, ${learning.records[item.id]?.completedAt ? 'completed' : 'not completed'}`}
+                      accessibilityLabel={`${item.title}, ${item.type}, ${records[item.id]?.completedAt ? 'completed' : 'not completed'}`}
                       onPress={() => setSelectedMaterial({ section, item })}
                       className="flex-row items-center gap-3 rounded-xl border border-neutral-100 bg-neutral-50 p-3 active:opacity-80">
                       <View className="h-9 w-9 items-center justify-center rounded-lg bg-primary-50">
@@ -213,7 +219,7 @@ export default function CourseScreen() {
                       <View className="flex-1">
                         <Text className="font-medium text-neutral-900">{item.title}</Text>
                         <Text className="text-xs capitalize text-neutral-400">{item.type}</Text>
-                        <Text className="text-xs text-accent-teal">{learning.records[item.id]?.completedAt ? 'Completed' : learning.records[item.id]?.progressPct ? `${learning.records[item.id].progressPct}% in progress` : 'Not completed'}</Text>
+                        <Text className="text-xs text-accent-teal">{records[item.id]?.completedAt ? 'Completed' : records[item.id]?.progressPct ? `${records[item.id].progressPct}% in progress` : 'Not completed'}</Text>
                       </View>
                       <Ionicons name="chevron-forward" size={16} color={brand.neutral[400]} />
                     </Pressable>

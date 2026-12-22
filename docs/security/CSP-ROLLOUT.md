@@ -34,5 +34,8 @@ Do these on staging with the Report-Only header live, then check the API log for
 7. **Paystack checkout** from student payments: redirect out and back works.
 8. **Certificate verify page** opened from a shared link (`/verify/<id>`), plus the share buttons.
 9. **Admin course import** (ZIP, GitHub and JSON import) and a document upload.
+10. **Cloudflare Web Analytics** (production only, injected by the Cloudflare proxy): no `CSP violation` for
+    `static.cloudflareinsights.com` or `cloudflareinsights.com`, and page views still show in the Cloudflare dashboard.
+    Covers `script-src https://static.cloudflareinsights.com` and `connect-src https://cloudflareinsights.com`.
 
 If all pass and the log shows no `CSP violation` for a few days of normal traffic, enforce.
