@@ -8,26 +8,12 @@
  * is missing (safety net for fresh installs before seed runs).
  */
 
-import nodemailer from 'nodemailer';
 import logger from '../utils/logger.js';
 import { renderTemplate } from './emailTemplateService.js';
 import { db } from '../config/database.js';
+import { urgentTransport } from './mailer.js';
 
-const SMTP_HOST = process.env.SMTP_HOST;
-const SMTP_PORT = parseInt(process.env.SMTP_PORT ?? '587', 10);
-const SMTP_USER = process.env.SMTP_USER;
-const SMTP_PASS = process.env.SMTP_PASS;
-
-const transporter = SMTP_HOST
-  ? nodemailer.createTransport({
-      host: SMTP_HOST,
-      port: SMTP_PORT,
-      secure: false,       // STARTTLS upgrade on port 587
-      requireTLS: true,    // abort if server doesn't offer STARTTLS
-      auth: { user: SMTP_USER, pass: SMTP_PASS },
-      tls: { servername: 'mail.smwebsystems.com' }, // FIND-027-01: proper TLS validation (CRM pattern)
-    })
-  : null;
+const transporter = urgentTransport();
 
 /** Escape HTML special characters to prevent injection in email templates. */
 function escapeHtml(str: string): string {
