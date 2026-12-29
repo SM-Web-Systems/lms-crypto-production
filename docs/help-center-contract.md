@@ -39,3 +39,11 @@ All `/admin` paths require an authenticated session with `support.manage`.
 - The web client keeps each opaque session for up to 30 minutes in the current tab, keyed by course and account context. Session storage preserves the visit across reloads when available. Use the session already associated with the visit when passing context into C6.
 - Signed-in users with `support.create` can open `/support/new` from the Help Centre or after a negative article vote. The route carries the category slug, article slug and optional course ID. Intake uses the same help session for helpful votes and ticket creation. Signed-out users can sign in. External contact and access/login intake remain unavailable until `SUPPORT_SIGNED_OUT_CONTACT_URL` holds the approved public HTTPS destination.
 - The editor lives at `/admin/help/articles` and uses the same `support.manage` capability for navigation and direct access.
+
+## Seed content and refreshes
+
+Starter categories and articles live in `LMS-Server/src/scripts/helpCenterContent.ts`. Both commands run inside the API container and are safe to repeat.
+
+- `node dist/scripts/seedHelpCenter.js` adds missing categories and articles and changes nothing that exists.
+- `node dist/scripts/seedHelpCenter.js --refresh` is a dry run that lists what a refresh would do. Add `--apply` to write. A refresh rewrites the title, body and keywords of a seeded article only when nobody has edited it (its text still matches an earlier seed revision in `seedRevisions`). Edited and deleted articles are kept and reported. Slug, category, published state and counters never change. New articles are added. Articles marked `published: false` arrive as unpublished drafts; publish them in **Help articles** when the feature's production switch is on.
+- When you change a seeded article, add the SHA-256 of its old `${title}\n\n${body}` to `seedRevisions` so existing installs pick up the new text.

@@ -7,7 +7,7 @@ import { db } from '../config/database.js';
 import { validateDatabase } from '../config/databaseBootstrap.js';
 import { helpCenterSchema } from '../config/helpCenterSchema.js';
 import { generateToken } from '../config/jwt.js';
-import { seedHelpCenter } from '../scripts/seedHelpCenter.js';
+import { articles, refreshHelpCenter, seedHelpCenter, seedRevisions } from '../scripts/seedHelpCenter.js';
 import logger from '../utils/logger.js';
 
 const api = '/api/v1/help';
@@ -33,7 +33,7 @@ function helpSession() {
 }
 
 beforeEach(() => {
-  expect(seedHelpCenter(db)).toEqual({ newCategories: 7, newArticles: 30 });
+  expect(seedHelpCenter(db)).toEqual({ newCategories: 7, newArticles: 37 });
 });
 
 describe('Help Centre schema and seed', () => {
@@ -51,7 +51,7 @@ describe('Help Centre schema and seed', () => {
       expect(upgrade.prepare(definitions).all()).toEqual([]);
       expect(() => validateDatabase(upgrade)).not.toThrow();
       upgrade.exec(helpCenterSchema);
-      expect(seedHelpCenter(upgrade)).toEqual({ newCategories: 7, newArticles: 30 });
+      expect(seedHelpCenter(upgrade)).toEqual({ newCategories: 7, newArticles: 37 });
       upgrade.exec(helpCenterSchema);
       expect(seedHelpCenter(upgrade)).toEqual({ newCategories: 0, newArticles: 0 });
       const normalized = (database: Database.Database) =>
@@ -77,6 +77,49 @@ describe('Help Centre schema and seed', () => {
   });
 });
 
+describe('Help Centre content refresh', () => {
+  const v1 = JSON.parse(readFileSync(new URL('./fixtures/help-center-seed-v1.json', import.meta.url), 'utf8')) as string[][];
+  const restoreV1 = () => {
+    const update = db.prepare('UPDATE kb_articles SET title = ?, body_md = ?, keywords = ? WHERE id = ?');
+    for (const [, slug, title, keywords, body] of v1) update.run(title, body, keywords, `help-article-${slug}`);
+    db.prepare("DELETE FROM kb_articles WHERE id NOT IN (" + v1.map(() => '?').join(',') + ")").run(...v1.map(a => `help-article-${a[1]}`));
+  };
+
+  it('knows every revision 1 article and keeps the published drafts list explicit', () => {
+    expect(v1).toHaveLength(30);
+    for (const [, slug] of v1) expect(seedRevisions[slug]).toHaveLength(1);
+    expect(articles.filter(a => a.published === false).map(a => a.slug).sort()).toEqual(['github-course-import', 'paid-course-video']);
+    expect(new Set(articles.map(a => a.slug)).size).toBe(articles.length);
+  });
+
+  it('dry run writes nothing; apply rewrites unedited articles, keeps edited, deleted and unpublished ones, adds new', () => {
+    restoreV1();
+    db.prepare("UPDATE kb_articles SET body_md = 'Edited by staff' WHERE slug = 'refund'").run();
+    db.prepare("UPDATE kb_articles SET deleted_at = '2026-12-10 12:00:00' WHERE slug = 'page-error'").run();
+    db.prepare("UPDATE kb_articles SET published = 0 WHERE slug = 'file-upload'").run();
+    const before = db.prepare('SELECT id, title, body_md, published FROM kb_articles ORDER BY id').all();
+    const dry = refreshHelpCenter(db, { apply: false });
+    expect(db.prepare('SELECT id, title, body_md, published FROM kb_articles ORDER BY id').all()).toEqual(before);
+    const outcome = (plan: typeof dry.plan, slug: string) => plan.find(p => p.slug === slug)?.outcome;
+    expect(outcome(dry.plan, 'refund')).toBe('edited');
+    expect(outcome(dry.plan, 'page-error')).toBe('deleted');
+    expect(outcome(dry.plan, 'file-upload')).toBe('updated');
+    expect(outcome(dry.plan, 'support-screenshot')).toBe('current');
+    expect(outcome(dry.plan, 'offline-learning')).toBe('added');
+
+    const applied = refreshHelpCenter(db, { apply: true });
+    expect(applied.plan).toEqual(dry.plan);
+    expect(applied.newArticles).toBe(7);
+    const row = (slug: string) => db.prepare('SELECT title, body_md, published FROM kb_articles WHERE slug = ?').get(slug) as { title: string; body_md: string; published: number };
+    const upload = articles.find(a => a.slug === 'file-upload')!;
+    expect(row('file-upload')).toEqual({ title: upload.title, body_md: upload.body, published: 0 });
+    expect(row('refund').body_md).toBe('Edited by staff');
+    expect(row('paid-course-video').published).toBe(0);
+    expect(row('signing-out').published).toBe(1);
+    expect(refreshHelpCenter(db, { apply: true }).plan.filter(p => p.outcome === 'updated' || p.outcome === 'added')).toEqual([]);
+  });
+});
+
 describe('Public Help Centre', () => {
   it('returns seven categories and ranks each of the 30 matching titles first', async () => {
     const categories = await request(app).get(`${api}/categories`).expect(200);
@@ -84,7 +127,7 @@ describe('Public Help Centre', () => {
     expect(categories.body.data.find((item: { slug: string }) => item.slug === 'course-content')).toMatchObject({ requiresCourse: true });
     expect(categories.body.data[0]).not.toHaveProperty('queue');
     const all = await request(app).get(`${api}/articles`).expect(200);
-    expect(all.body.data).toHaveLength(30);
+    expect(all.body.data).toHaveLength(35);
     for (const article of all.body.data) {
       const result = await request(app).get(`${api}/articles`).query({ q: article.title, limit: 1 }).expect(200);
       expect(result.body.data).toEqual([article]);
@@ -94,7 +137,7 @@ describe('Public Help Centre', () => {
   it('searches body and keywords with literal LIKE characters, category scope and a limit', async () => {
     const keyword = await request(app).get(`${api}/articles`).query({ q: 'callback', category: 'access-login', limit: 1 }).expect(200);
     expect(keyword.body.data.map((item: { slug: string }) => item.slug)).toEqual(['ammawallet-sso']);
-    const body = await request(app).get(`${api}/articles`).query({ q: 'Reduce playback quality' }).expect(200);
+    const body = await request(app).get(`${api}/articles`).query({ q: 'Lower the playback quality' }).expect(200);
     expect(body.body.data.map((item: { slug: string }) => item.slug)).toEqual(['video-buffering']);
     await request(app).get(`${api}/articles`).query({ q: '%' }).expect(200, { success: true, data: [] });
     await request(app).get(`${api}/articles`).query({ limit: 101 }).expect(400);
@@ -116,7 +159,7 @@ describe('Public Help Centre', () => {
       {},
       { q: "I can't sign in" },
       { q: 'callback', category: 'access-login', limit: 1 },
-      { q: 'Reduce playback quality' },
+      { q: 'Lower the playback quality' },
       { q: '%' },
     ]) {
       const legacy = await request(app).get(`${api}/articles`).query(input).expect(200);
@@ -162,7 +205,7 @@ describe('Public Help Centre', () => {
     expect(detail.body.data.bodyHtml).not.toMatch(/<script|onclick=/);
     expect(detail.body.data).not.toHaveProperty('bodyMd');
     const list = await request(app).get(`${api}/articles`).query({ category: 'access-login' }).expect(200);
-    expect(list.body.data).toHaveLength(3);
+    expect(list.body.data).toHaveLength(5);
     await request(app).post(searchUrl).send({ category: 'access-login' }).expect(200, list.body);
     const session = await helpSession();
     for (const slug of ['reset-password', 'ammawallet-sso', 'too-many-attempts']) {
