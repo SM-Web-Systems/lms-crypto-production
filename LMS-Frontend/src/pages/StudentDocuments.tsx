@@ -55,6 +55,8 @@ const StudentDocuments: React.FC = () => {
   const [categories, setCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // A failed download is shown on its own, so it doesn't replace (or hide) a failed list load (WL-68).
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -70,7 +72,7 @@ const StudentDocuments: React.FC = () => {
       const response = await documentsService.getAll(params);
       setDocuments(response.documents);
     } catch (err) {
-      setError(getErrorMessage(err, 'Could not load documents.'));
+      setError(getErrorMessage(err, 'Could not load resources.'));
     } finally {
       setLoading(false);
     }
@@ -99,9 +101,10 @@ const StudentDocuments: React.FC = () => {
   const handleDownload = async (doc: CourseDocument): Promise<void> => {
     try {
       setDownloadingId(doc.id);
+      setDownloadError(null);
       await documentsService.download(doc.id);
     } catch (err) {
-      setError(getErrorMessage(err, 'Could not download the file.'));
+      setDownloadError(`${doc.title}: ${getErrorMessage(err, 'Could not download the file.')}`);
     } finally {
       setDownloadingId(null);
     }
@@ -144,7 +147,8 @@ const StudentDocuments: React.FC = () => {
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
                 <Input
                   type="text"
-                  placeholder="Search documents..."
+                  placeholder="Search resources..."
+                  aria-label="Search resources"
                   value={searchTerm}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchTerm(e.target.value)}
                   className="pl-10"
@@ -157,6 +161,7 @@ const StudentDocuments: React.FC = () => {
                 <select
                   value={selectedCategory}
                   onChange={(e) => setSelectedCategory(e.target.value)}
+                  aria-label="Filter by category"
                   className="pl-10 pr-8 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 appearance-none bg-white min-w-[180px]"
                 >
                   <option value="">All Categories</option>
@@ -180,9 +185,16 @@ const StudentDocuments: React.FC = () => {
 
       {/* Error State */}
       {error && (
-        <div className="mb-6 bg-red-50 border border-red-200 rounded-lg p-4 flex items-center">
+        <div role="alert" className="mb-6 bg-red-50 border border-red-200 rounded-lg p-4 flex items-center">
           <AlertCircle className="h-5 w-5 text-red-500 mr-3" />
           <p className="text-red-700">{error}</p>
+        </div>
+      )}
+
+      {downloadError && (
+        <div role="alert" className="mb-6 bg-red-50 border border-red-200 rounded-lg p-4 flex items-center">
+          <AlertCircle className="h-5 w-5 text-red-500 mr-3" />
+          <p className="text-red-700">{downloadError}</p>
         </div>
       )}
 
@@ -198,7 +210,7 @@ const StudentDocuments: React.FC = () => {
               <h3 className="text-lg font-medium text-gray-900 mb-2">No resources found</h3>
               <p className="text-gray-500">
                 {hasActiveFilters
-                  ? 'No documents match your search criteria. Try adjusting your filters.'
+                  ? 'No resources match your search. Try adjusting your filters.'
                   : 'No resources have been uploaded yet. Check back later!'}
               </p>
               {hasActiveFilters && (
