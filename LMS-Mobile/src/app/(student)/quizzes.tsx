@@ -37,6 +37,7 @@ export default function QuizzesScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [completionsFailed, setCompletionsFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
@@ -49,16 +50,15 @@ export default function QuizzesScreen() {
         const list = await quizService.getAll();
         if (cancelled) return;
         setQuizzes(list);
+        // One request for all of the learner's results (newest first), not one per quiz. If it fails the list
+        // still shows, but each quiz says its result is unavailable instead of "Not taken".
         const comps: Record<string, QuizCompletion | null> = {};
-        await Promise.all(
-          list.map(async (q) => {
-            try {
-              comps[q.id] = await quizService.getCompletion(q.id, userId);
-            } catch {
-              comps[q.id] = null;
-            }
-          })
-        );
+        try {
+          for (const c of await quizService.getCompletionsForUser(userId)) if (!(c.quizId in comps)) comps[c.quizId] = c;
+          if (!cancelled) setCompletionsFailed(false);
+        } catch {
+          if (!cancelled) setCompletionsFailed(true);
+        }
         if (!cancelled) setCompletions(comps);
       } catch (e) {
         if (!cancelled) setError(getErrorMessage(e, 'Could not load quizzes.'));
@@ -73,6 +73,8 @@ export default function QuizzesScreen() {
 
   const questions = useMemo(() => (activeQuiz ? sortedQuestions(activeQuiz) : []), [activeQuiz]);
   const currentQ = questions[questionIndex];
+  // Same rule as the lesson quiz (LessonQuiz): every question needs an answer before Submit.
+  const unanswered = questions.filter((q) => !answers[q.id]?.trim()).length;
 
   const openIntro = (quiz: Quiz) => {
     setActiveQuiz(quiz);
@@ -171,6 +173,11 @@ export default function QuizzesScreen() {
             </View>
           )}
         </Card>
+        {questionIndex === questions.length - 1 && unanswered > 0 ? (
+          <Text className="text-sm text-neutral-600">
+            Answer every question to submit ({unanswered} left). Use Previous to go back.
+          </Text>
+        ) : null}
         {submitError ? <ErrorBanner message={submitError} /> : null}
         <View className="flex-row gap-2">
           <View className="flex-1">
@@ -182,7 +189,7 @@ export default function QuizzesScreen() {
             </View>
           ) : (
             <View className="flex-1">
-              <Button label={submitting ? 'Submitting…' : 'Submit'} onPress={submitQuiz} disabled={submitting} />
+              <Button label={submitting ? 'Submitting…' : 'Submit'} onPress={submitQuiz} disabled={submitting || unanswered > 0} />
             </View>
           )}
         </View>
@@ -221,7 +228,10 @@ export default function QuizzesScreen() {
       contentContainerClassName="p-4 gap-3 pb-8"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setRefreshKey((k) => k + 1); }} />}
     >
-      {error ? <ErrorBanner message={error} /> : null}
+      {error ? <ErrorBanner message={error} onRetry={() => setRefreshKey((k) => k + 1)} /> : null}
+      {!error && completionsFailed ? (
+        <ErrorBanner message="Could not load your quiz results." onRetry={() => setRefreshKey((k) => k + 1)} />
+      ) : null}
       {quizzes.length === 0 ? (
         <EmptyState icon="clipboard-outline" title="No quizzes yet" message="Quizzes will appear here when your instructor adds them." />
       ) : (
@@ -239,6 +249,8 @@ export default function QuizzesScreen() {
                       {completion.score}%
                     </Text>
                   </View>
+                ) : completionsFailed ? (
+                  <Text className="text-xs font-semibold text-neutral-500">Result unavailable</Text>
                 ) : (
                   <Text className="text-xs font-semibold text-accent-teal">Not taken</Text>
                 )}

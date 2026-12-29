@@ -1,4 +1,4 @@
-import { rolesText } from '../../../../LMS-Frontend/src/utils/rolePresentation';
+import { rolesText } from '@/utils/rolePresentation';
 import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable, Alert, RefreshControl, Linking } from 'react-native';
 import { Image } from 'expo-image';
