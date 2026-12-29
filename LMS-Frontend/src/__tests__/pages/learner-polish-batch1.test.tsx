@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('../../context/useAuth', () => ({ useAuth: () => ({ user: { id: 'u1', name: 'Alice', email: 'a@test.com', role: 'student' } }) }));
+vi.mock('../../context/useAuth', () => ({ useAuth: () => ({ user: { id: 'u1', name: 'Alice', email: 'a@test.com', role: 'student', workspaces: ['student'] } }) }));
 vi.mock('../../services/forumService', () => ({
   forumService: { getTopics: vi.fn().mockResolvedValue([]), getTopic: vi.fn(), getPosts: vi.fn().mockResolvedValue([]), createTopic: vi.fn(), createPost: vi.fn(), deleteTopic: vi.fn(), deletePost: vi.fn() },
 }));
@@ -28,6 +28,14 @@ describe('Forum course channels (WL-90)', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Blockchain 101')).toBeInTheDocument();
     expect(screen.queryByText('Course channels could not load.')).not.toBeInTheDocument();
+  });
+
+  it('WL-91: the learner forum asks only for enrolled courses', async () => {
+    window.history.pushState({}, '', '/student/forum');
+    fetchCourses.mockResolvedValue([]);
+    render(<Forum />);
+    await waitFor(() => expect(fetchCourses).toHaveBeenCalledWith({ access: 'enrolled' }));
+    window.history.pushState({}, '', '/');
   });
 });
 

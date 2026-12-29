@@ -1,5 +1,6 @@
 import { rolesText, type RolePresentation } from '../utils/rolePresentation';
 import React, { useState, useEffect, useCallback } from 'react';
+import { activeWorkspace, rememberedWorkspace } from '../utils/authorization';
 import { useAuth } from '../context/useAuth';
 import { Card, CardContent } from '../components/Card';
 import { Button } from '../components/Button';
@@ -31,6 +32,9 @@ type ChannelId = 'general' | string;
 
 const Forum: React.FC = () => {
   const { user } = useAuth();
+  // WL-91: in the learner workspace, channels are only the courses the learner is enrolled in.
+  // (Read from window.location so the page also renders outside a router, as in tests.)
+  const learnerForum = activeWorkspace(user, window.location.pathname, rememberedWorkspace()) === 'student';
 
   // Channels
   const [courses, setCourses] = useState<Course[]>([]);
@@ -69,13 +73,13 @@ const Forum: React.FC = () => {
     setChannelsLoading(true);
     setChannelsError(false);
     courseService
-      .fetchCourses()
+      .fetchCourses(learnerForum ? { access: 'enrolled' } : undefined)
       .then((list) => { if (!cancelled) setCourses(list); })
       // WL-90: say the course channels failed instead of showing General alone as if there were none.
       .catch(() => { if (!cancelled) { setCourses([]); setChannelsError(true); } })
       .finally(() => { if (!cancelled) setChannelsLoading(false); });
     return () => { cancelled = true; };
-  }, [channelsAttempt]);
+  }, [channelsAttempt, learnerForum]);
 
   const loadTopics = useCallback(async (channelId: ChannelId) => {
     setListError(null);
