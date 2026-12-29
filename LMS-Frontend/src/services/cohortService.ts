@@ -95,13 +95,36 @@ export const cohortService = {
     return res.data.data;
   },
 
-  /** F7: a sponsor's invitation; learners join only after accepting. Every valid address counts as sent. */
-  async sponsorInviteToCohort(cohortId: string, emails: string[]): Promise<{ sent: number; invalid: string[] }> {
+  /**
+   * A sponsor asks administrators to add learners (admin-only adding, 29 Dec 2026). Every valid address counts as
+   * sent; an administrator approves or rejects each request.
+   */
+  async sponsorRequestLearners(cohortId: string, emails: string[]): Promise<{ sent: number; invalid: string[] }> {
     const res = await api.post<{ success: boolean; data: { sent: number; invalid: string[] } }>(
       `/admin/cohorts/${cohortId}/invite`,
       { emails },
     );
     return res.data.data;
+  },
+
+  /** The sponsor's own requests for one cohort. */
+  async listMyLearnerRequests(cohortId: string): Promise<CohortRequestSummary[]> {
+    const res = await api.get<{ success: boolean; data: { invitations: CohortRequestSummary[] } }>(`/admin/cohorts/${cohortId}/invitations`);
+    return res.data.data.invitations;
+  },
+
+  async cancelLearnerRequest(cohortId: string, requestId: string): Promise<void> {
+    await api.delete(`/admin/cohorts/${cohortId}/invitations/${requestId}`);
+  },
+
+  /** Administrators: pending sponsor requests across all cohorts, oldest first. */
+  async listLearnerRequests(): Promise<CohortLearnerRequest[]> {
+    const res = await api.get<{ success: boolean; data: { requests: CohortLearnerRequest[] } }>('/admin/cohort-learner-requests');
+    return res.data.data.requests;
+  },
+
+  async decideLearnerRequest(requestId: string, decision: 'approve' | 'reject'): Promise<void> {
+    await api.post(`/admin/cohort-learner-requests/${requestId}/${decision}`);
   },
 
   async getSpendingReport(): Promise<CohortSpendingReport> {
@@ -118,3 +141,9 @@ export const cohortService = {
     return res.data.data;
   },
 };
+
+export interface CohortRequestSummary { id: string; status: 'pending' | 'approved' | 'rejected' | 'cancelled'; email: string; createdAt: string; respondedAt: string | null }
+export interface CohortLearnerRequest {
+  id: string; cohortId: string; cohortName: string; courseTitle: string | null; email: string; learnerName: string | null;
+  hasAccount: boolean; requestedBy: string; status: string; createdAt: string; decidedAt: string | null;
+}

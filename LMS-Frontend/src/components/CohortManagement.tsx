@@ -3,7 +3,7 @@
  */
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { cohortService } from '../services/cohortService';
+import { cohortService, type CohortLearnerRequest, type CohortRequestSummary } from '../services/cohortService';
 import { courseCompletionService } from '../services/courseCompletionService';
 import type { SponsorCohortSummary, CohortMemberDetail, CohortCompletionStats, BulkApplyResult, CertificateTier } from '../types/api';
 import { Card, CardContent } from './Card';
@@ -26,6 +26,48 @@ import {
   Bell,
   Download,
 } from 'lucide-react';
+
+const REQUEST_STATUS: Record<string, string> = {
+  pending: 'Waiting for an administrator', approved: 'Approved', rejected: 'Declined', cancelled: 'Cancelled',
+};
+
+/** Administrators: sponsors' requests to add learners, oldest first (admin-only adding, 29 Dec 2026). */
+export const LearnerRequestsPanel: React.FC<{ onDecided?: () => void }> = ({ onDecided }) => {
+  const [requests, setRequests] = useState<CohortLearnerRequest[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    try { setRequests(await cohortService.listLearnerRequests()); setError(null); } catch (err) { setError(getErrorMessage(err)); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const decide = async (id: string, decision: 'approve' | 'reject') => {
+    setBusy(id); setError(null);
+    try { await cohortService.decideLearnerRequest(id, decision); await load(); onDecided?.(); }
+    catch (err) { setError(getErrorMessage(err)); }
+    finally { setBusy(null); }
+  };
+  if (!error && (!requests || requests.length === 0)) return null;
+  return (
+    <section className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3" aria-labelledby="learner-requests-title" data-testid="learner-requests">
+      <h4 id="learner-requests-title" className="text-sm font-semibold text-amber-900 mb-2">
+        Sponsor requests to add learners{requests ? ` (${requests.length})` : ''}
+      </h4>
+      {error && <p role="alert" className="text-sm text-red-700 mb-2">{error} <button type="button" className="underline" onClick={load}>Try again</button></p>}
+      <ul className="space-y-2">
+        {(requests ?? []).map((r) => (
+          <li key={r.id} className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-medium">{r.learnerName ?? r.email}</span>
+            {r.learnerName && <span className="text-gray-600">{r.email}</span>}
+            {!r.hasAccount && <span className="text-xs text-gray-600">(no account yet: approving emails a course invite)</span>}
+            <span className="text-gray-600">to {r.cohortName}{r.courseTitle ? ` (${r.courseTitle})` : ''}, asked by {r.requestedBy}</span>
+            <Button size="sm" disabled={busy !== null} onClick={() => decide(r.id, 'approve')}>Approve and add</Button>
+            <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => decide(r.id, 'reject')}>Decline</Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+};
 
 const SKIP_REASONS: Record<string, string> = {
   not_enrolled: 'not enrolled in the course',
@@ -160,6 +202,19 @@ const CohortDetail: React.FC<CohortDetailProps> = ({ cohortId, selectedTier, coh
   const [inviteResult, setInviteResult] = useState<{ added: number; invited: number; alreadyInCohort: number; errors: string[] } | null>(null);
   const [sponsorInviteResult, setSponsorInviteResult] = useState<{ sent: number; invalid: string[] } | null>(null);
   const [reminderResult, setReminderResult] = useState<{ sent: number } | null>(null);
+  const [myRequests, setMyRequests] = useState<CohortRequestSummary[]>([]);
+
+  // Sponsors see their own requests to administrators for this cohort (admin-only adding, 29 Dec 2026).
+  const loadMyRequests = useCallback(async () => {
+    if (allowRosterInvites) return;
+    try { setMyRequests(await cohortService.listMyLearnerRequests(cohortId)); } catch { /* the list is extra; the form still works */ }
+  }, [allowRosterInvites, cohortId]);
+  useEffect(() => { loadMyRequests(); }, [loadMyRequests]);
+
+  const handleCancelRequest = async (requestId: string) => {
+    setError(null);
+    try { await cohortService.cancelLearnerRequest(cohortId, requestId); await loadMyRequests(); } catch (err) { setError(getErrorMessage(err)); }
+  };
 
   const loadMembers = useCallback(async () => {
     setLoading(true);
@@ -256,8 +311,9 @@ const CohortDetail: React.FC<CohortDetailProps> = ({ cohortId, selectedTier, coh
       if (allowRosterInvites) {
         setInviteResult(await cohortService.bulkInviteToCohort(cohortId, emails));
       } else {
-        // F7: sponsors invite; nobody joins until they accept.
-        setSponsorInviteResult(await cohortService.sponsorInviteToCohort(cohortId, emails));
+        // Only administrators add learners: a sponsor's emails become requests for an administrator.
+        setSponsorInviteResult(await cohortService.sponsorRequestLearners(cohortId, emails));
+        loadMyRequests();
       }
       setInviteEmails('');
       loadMembers();
@@ -397,14 +453,14 @@ const CohortDetail: React.FC<CohortDetailProps> = ({ cohortId, selectedTier, coh
 
       {!allowRosterInvites && sponsorInviteResult && (
         <div className="mb-2 p-2 bg-green-50 text-green-800 rounded text-sm flex items-center gap-1" data-testid="sponsor-invite-result">
-          <Mail className="w-4 h-4" /> Sent {sponsorInviteResult.sent} invitation{sponsorInviteResult.sent === 1 ? '' : 's'}. Learners join once they accept.
+          <Mail className="w-4 h-4" /> Sent {sponsorInviteResult.sent} request{sponsorInviteResult.sent === 1 ? '' : 's'} to an administrator. Learners are added once an administrator approves.
           {sponsorInviteResult.invalid.length > 0 && <span className="text-red-600 ml-1"> {sponsorInviteResult.invalid.length} address(es) were not valid.</span>}
         </div>
       )}
 
-      {/* F7: admins add straight away; a sponsor's invitation waits for the learner to accept. */}
+      {/* Admins add straight away; a sponsor's emails go to an administrator as requests. */}
       <div className="mb-3" data-testid="invite-form">
-          <label htmlFor={`invite-emails-${cohortId}`} className="block text-xs font-medium text-gray-600 mb-1">Invite by Email</label>
+          <label htmlFor={`invite-emails-${cohortId}`} className="block text-xs font-medium text-gray-600 mb-1">{allowRosterInvites ? 'Invite by Email' : 'Ask an administrator to add learners'}</label>
           <textarea
             id={`invite-emails-${cohortId}`}
             className="w-full border rounded px-2 py-1.5 text-sm"
@@ -416,10 +472,23 @@ const CohortDetail: React.FC<CohortDetailProps> = ({ cohortId, selectedTier, coh
           />
           <Button size="sm" className="mt-1" onClick={handleInvite} disabled={actionLoading !== null || !inviteEmails.trim()} data-testid="btn-invite">
             {actionLoading === 'invite' ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Mail className="w-3 h-3 mr-1" />}
-            Invite
+            {allowRosterInvites ? 'Invite' : 'Send request'}
           </Button>
           {!allowRosterInvites && (
-            <p className="mt-1 text-xs text-gray-500">Learners get an invitation on their dashboard and join (and enrol in the course) only if they accept.</p>
+            <p className="mt-1 text-xs text-gray-500">Only administrators add learners to a cohort. An administrator reviews each email; once approved, the learner joins the cohort and its course.</p>
+          )}
+          {!allowRosterInvites && myRequests.length > 0 && (
+            <ul className="mt-2 space-y-1 text-xs" data-testid="my-learner-requests" aria-label="Your requests">
+              {myRequests.map((r) => (
+                <li key={r.id} className="flex items-center gap-2">
+                  <span className="text-gray-700">{r.email}</span>
+                  <span className="text-gray-500">{REQUEST_STATUS[r.status] ?? r.status}</span>
+                  {r.status === 'pending' && (
+                    <button type="button" className="text-red-600 underline" onClick={() => handleCancelRequest(r.id)}>Cancel request</button>
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
         </div>
 
@@ -549,6 +618,8 @@ export const CohortManagement: React.FC<CohortManagementProps> = ({ courses, own
       </div>
 
       {error && <div role="alert" className="mb-3 p-2 bg-red-50 text-red-700 rounded text-sm">{error}</div>}
+
+      {!ownerOnly && <LearnerRequestsPanel onDecided={() => { load(); onChanged?.(); }} />}
 
       {showCreate && <CreateCohortModal courses={courses} onCreated={() => { setShowCreate(false); load(); onChanged?.(); }} onClose={() => setShowCreate(false)} />}
 

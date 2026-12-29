@@ -12,7 +12,9 @@ import { sponsorCourseOptions } from '../services/sponsorPortalService.js';
 import { queryOne } from '../config/database.js';
 import { ARCHIVED_COURSE_MESSAGE, isCourseArchived } from '../services/courseArchiveService.js';
 import { createNotification } from '../services/notificationService.js';
-import { sponsorInviteToCohort, listCohortInvitations, cancelCohortInvitation } from '../services/cohortInvitationService.js';
+import {
+  sponsorRequestLearners, listCohortInvitations, cancelCohortInvitation, listCohortLearnerRequests, decideCohortLearnerRequest,
+} from '../services/cohortInvitationService.js';
 import {
   createCohort,
   listCohorts,
@@ -656,9 +658,10 @@ router.get('/admin/cohorts/:cohortId/status-log', authenticate, requirePermissio
  *       '404':
  *         description: Cohort not found
  */
-// F7: a sponsor (not an administrator) invites learners to their own cohort; learners join only after accepting.
+// Admin-only adding (user decision 29 Dec 2026): a sponsor's invite becomes a request that an administrator approves
+// (which adds the learner) or rejects. Administrators fall through to the direct invite below.
 router.post('/admin/cohorts/:cohortId/invite', authenticate, requirePermission('cohort.manage'), (req: AuthRequest, res: Response, next: NextFunction): void => {
-  // Applies to the sponsor and the administrator invite alike.
+  // Applies to the sponsor request and the administrator invite alike.
   if (refuseArchivedCohortCourse(req.params.cohortId, res)) return;
   if (isAdminTier(req)) { next(); return; }
   const { emails } = req.body ?? {};
@@ -666,7 +669,7 @@ router.post('/admin/cohorts/:cohortId/invite', authenticate, requirePermission('
     res.status(400).json({ success: false, error: { code: ErrorCodes.VALIDATION_ERROR, message: 'emails array is required' } });
     return;
   }
-  const result = sponsorInviteToCohort(req.params.cohortId, req.user!.userId, emails);
+  const result = sponsorRequestLearners(req.params.cohortId, req.user!.userId, emails);
   if (!result) {
     // Same contract as the other cohort routes: 404 when it doesn't exist, 403 when it is another sponsor's.
     const exists = getCohortOwner(req.params.cohortId) !== null;
@@ -675,7 +678,51 @@ router.post('/admin/cohorts/:cohortId/invite', authenticate, requirePermission('
       : { code: ErrorCodes.COHORT_NOT_FOUND, message: 'Cohort not found' } });
     return;
   }
-  res.json({ success: true, data: { ...result, pendingAcceptance: true } });
+  res.json({ success: true, data: { ...result, pendingAdminApproval: true } });
+});
+
+/** Administrators: sponsors' requests to add learners. ?status=all includes decided ones. */
+router.get('/admin/cohort-learner-requests', authenticate, requirePermission('cohort.manage'), requireAdministrator, (req: AuthRequest, res: Response): void => {
+  res.json({ success: true, data: { requests: listCohortLearnerRequests(req.query.status === 'all' ? 'all' : 'pending') } });
+});
+
+router.post('/admin/cohort-learner-requests/:requestId/:decision', authenticate, requirePermission('cohort.manage'), requireAdministrator, (req: AuthRequest, res: Response): void => {
+  const { requestId, decision } = req.params;
+  if (decision !== 'approve' && decision !== 'reject') {
+    res.status(400).json({ success: false, error: { code: ErrorCodes.VALIDATION_ERROR, message: 'Use approve or reject' } });
+    return;
+  }
+  const pending = queryOne<{ cohort_id: string }>("SELECT cohort_id FROM cohort_learner_requests WHERE id = ? AND status = 'pending'", [requestId]);
+  if (!pending) {
+    res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Request not found or already decided.' } });
+    return;
+  }
+  if (decision === 'approve' && refuseArchivedCohortCourse(pending.cohort_id, res)) return;
+  const decided = decideCohortLearnerRequest(requestId, req.user!.userId, decision === 'approve');
+  if (!decided) {
+    res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Request not found or already decided.' } });
+    return;
+  }
+  let result: ReturnType<typeof bulkInviteToCohort> | null = null;
+  if (decision === 'approve') {
+    result = bulkInviteToCohort(decided.cohortId, [decided.email]);
+    try {
+      const learner = queryOne<{ id: string }>('SELECT id FROM users WHERE LOWER(email) = ?', [decided.email]);
+      if (learner && result.added > 0) {
+        createNotification({ userId: learner.id, type: 'cohort_invited', title: 'Added to a cohort',
+          body: `You have been added to the sponsored cohort "${decided.cohortName}".`, link: '/student' });
+      }
+    } catch { /* best-effort */ }
+  }
+  try {
+    createNotification({ userId: decided.requestedBy, type: 'cohort_learner_request',
+      title: decision === 'approve' ? 'Learner request approved' : 'Learner request declined',
+      body: decision === 'approve'
+        ? `An administrator approved your request for "${decided.cohortName}".`
+        : `An administrator declined your request for "${decided.cohortName}".`,
+      link: '/sponsor/cohorts' });
+  } catch { /* best-effort */ }
+  res.json({ success: true, data: { status: decision === 'approve' ? 'approved' : 'rejected', result } });
 });
 
 router.get('/admin/cohorts/:cohortId/invitations', authenticate, requirePermission('cohort.manage'), (req: AuthRequest, res: Response): void => {

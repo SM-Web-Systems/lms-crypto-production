@@ -969,6 +969,16 @@
       "created_at",
       "responded_at"
     ],
+    "cohort_learner_requests": [
+      "id",
+      "cohort_id",
+      "email",
+      "requested_by",
+      "status",
+      "created_at",
+      "decided_at",
+      "decided_by"
+    ],
     "web_push_subscriptions": [
       "id",
       "user_id",
@@ -1182,6 +1192,8 @@
     "idx_class_invitations_group",
     "idx_cohort_invitations_user",
     "idx_cohort_invitations_cohort",
+    "idx_cohort_learner_requests_status",
+    "idx_cohort_learner_requests_cohort",
     "idx_web_push_outbox_due",
     "idx_web_push_subscriptions_user",
     "idx_parent_invitations_user",
@@ -3473,6 +3485,39 @@
         ],
         [
           "invited_user_id",
+          "users",
+          "id",
+          "NO ACTION",
+          "CASCADE"
+        ],
+        [
+          "cohort_id",
+          "sponsor_cohorts",
+          "id",
+          "NO ACTION",
+          "CASCADE"
+        ]
+      ]
+    },
+    "cohort_learner_requests": {
+      "primary": [
+        "id"
+      ],
+      "unique": [
+        [
+          "id"
+        ]
+      ],
+      "foreign": [
+        [
+          "decided_by",
+          "users",
+          "id",
+          "NO ACTION",
+          "SET NULL"
+        ],
+        [
+          "requested_by",
           "users",
           "id",
           "NO ACTION",

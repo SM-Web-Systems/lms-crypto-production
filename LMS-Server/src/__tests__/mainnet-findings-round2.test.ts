@@ -7,6 +7,7 @@ import { db, execute, queryOne } from '../config/database.js';
 import { generateToken } from '../config/jwt.js';
 import type { LegacyRole } from '../types/index.js';
 import * as mintModule from '../services/mintService.js';
+import { pendingCohortInvitationsToRequests } from '../config/cohortInvitationSchema.js';
 
 const hash = bcrypt.hashSync('mainnet-round2', 4);
 function actor(roleId = 'role_student', legacy: LegacyRole = 'student') {
@@ -304,7 +305,7 @@ describe('F24 - minter balance for admins', () => {
   });
 });
 
-describe('F7 - sponsor invites to own cohort, learner accepts', () => {
+describe('F7 (29 Dec 2026) - only administrators add learners; a sponsor files requests', () => {
   function seed() {
     const courseId = course();
     const sponsor = actor('role_sponsor', 'lecturer'), other = actor('role_sponsor', 'lecturer'), learner = actor();
@@ -314,34 +315,61 @@ describe('F7 - sponsor invites to own cohort, learner accepts', () => {
   }
   const email = (id: string) => `${id}@mainnet2.invalid`;
 
-  it('creates a pending invitation, not a membership, and the learner joins on accept', async () => {
+  it('turns a sponsor invite into an administrator request; nobody joins until an administrator approves', async () => {
     const { courseId, sponsor, learner, cohortId } = seed();
+    const admin = actor('role_admin', 'admin');
     const res = await request(app).post(`/api/v1/admin/cohorts/${cohortId}/invite`).auth(sponsor.token, { type: 'bearer' })
       .send({ emails: [email(learner.id), 'nobody@nowhere.invalid', 'not-an-email'] });
     expect(res.status).toBe(200);
-    expect(res.body.data).toMatchObject({ sent: 2, invalid: ['not-an-email'], pendingAcceptance: true });
+    expect(res.body.data).toMatchObject({ sent: 2, invalid: ['not-an-email'], pendingAdminApproval: true });
     expect(queryOne('SELECT 1 AS x FROM cohort_members WHERE cohort_id = ? AND user_id = ?', [cohortId, learner.id])).toBeFalsy();
-
+    // The learner gets nothing to accept.
     const mine = await request(app).get('/api/v1/students/me/class-invitations').auth(learner.token, { type: 'bearer' });
-    const inv = mine.body.data.invitations.find((i: { groupType: string }) => i.groupType === 'cohort');
-    expect(inv.className).toBe('Sponsor A cohort');
-    const accept = await request(app).post(`/api/v1/students/me/class-invitations/${inv.id}/accept`).auth(learner.token, { type: 'bearer' });
-    expect(accept.status).toBe(200);
+    expect(mine.body.data.invitations.some((i: { groupType: string }) => i.groupType === 'cohort')).toBe(false);
+    // Sponsors cannot see or decide the queue.
+    expect((await request(app).get('/api/v1/admin/cohort-learner-requests').auth(sponsor.token, { type: 'bearer' })).status).toBe(403);
+
+    const queue = await request(app).get('/api/v1/admin/cohort-learner-requests').auth(admin.token, { type: 'bearer' });
+    expect(queue.status).toBe(200);
+    const mineReq = queue.body.data.requests.find((r: { email: string }) => r.email === email(learner.id));
+    expect(mineReq).toMatchObject({ cohortName: 'Sponsor A cohort', hasAccount: true, status: 'pending' });
+    expect(queue.body.data.requests.find((r: { email: string }) => r.email === 'nobody@nowhere.invalid')).toMatchObject({ hasAccount: false });
+    expect((await request(app).post(`/api/v1/admin/cohort-learner-requests/${mineReq.id}/approve`).auth(sponsor.token, { type: 'bearer' })).status).toBe(403);
+
+    const ok = await request(app).post(`/api/v1/admin/cohort-learner-requests/${mineReq.id}/approve`).auth(admin.token, { type: 'bearer' });
+    expect(ok.status).toBe(200);
     expect(queryOne('SELECT 1 AS x FROM cohort_members WHERE cohort_id = ? AND user_id = ?', [cohortId, learner.id])).toBeTruthy();
     expect(queryOne('SELECT 1 AS x FROM user_course_codes uc JOIN courses c ON c.course_code = uc.course_code WHERE uc.user_id = ? AND c.id = ?', [learner.id, courseId])).toBeTruthy();
+    // Deciding twice is refused.
+    expect((await request(app).post(`/api/v1/admin/cohort-learner-requests/${mineReq.id}/reject`).auth(admin.token, { type: 'bearer' })).status).toBe(404);
   });
 
-  it('declining changes nothing, and a sponsor cannot invite into another sponsor\'s cohort', async () => {
+  it('a rejected or cancelled request changes nothing, and a sponsor cannot request for another sponsor\'s cohort', async () => {
     const { other, learner, cohortId, sponsor } = seed();
+    const admin = actor('role_admin', 'admin');
     expect((await request(app).post(`/api/v1/admin/cohorts/${cohortId}/invite`).auth(other.token, { type: 'bearer' }).send({ emails: [email(learner.id)] })).status).toBe(403);
-    await request(app).post(`/api/v1/admin/cohorts/${cohortId}/invite`).auth(sponsor.token, { type: 'bearer' }).send({ emails: [email(learner.id)] });
-    const mine = await request(app).get('/api/v1/students/me/class-invitations').auth(learner.token, { type: 'bearer' });
-    const inv = mine.body.data.invitations.find((i: { groupType: string }) => i.groupType === 'cohort');
-    expect((await request(app).post(`/api/v1/students/me/class-invitations/${inv.id}/decline`).auth(learner.token, { type: 'bearer' })).status).toBe(200);
-    expect(queryOne('SELECT 1 AS x FROM cohort_members WHERE cohort_id = ? AND user_id = ?', [cohortId, learner.id])).toBeFalsy();
+    await request(app).post(`/api/v1/admin/cohorts/${cohortId}/invite`).auth(sponsor.token, { type: 'bearer' }).send({ emails: [email(learner.id), 'second@nowhere.invalid'] });
     const list = await request(app).get(`/api/v1/admin/cohorts/${cohortId}/invitations`).auth(sponsor.token, { type: 'bearer' });
-    expect(list.body.data.invitations[0]).toMatchObject({ status: 'declined', name: 'Person' });
-    expect(JSON.stringify(list.body)).not.toContain(email(learner.id));
+    const [a, b] = list.body.data.invitations as Array<{ id: string; email: string }>;
+    expect(list.body.data.invitations.every((r: { status: string }) => r.status === 'pending')).toBe(true);
+    // The sponsor's list holds only what they typed: no account names.
+    expect(JSON.stringify(list.body)).not.toContain('Person');
+    expect((await request(app).post(`/api/v1/admin/cohort-learner-requests/${a.id}/reject`).auth(admin.token, { type: 'bearer' })).status).toBe(200);
+    expect((await request(app).delete(`/api/v1/admin/cohorts/${cohortId}/invitations/${b.id}`).auth(sponsor.token, { type: 'bearer' })).status).toBe(200);
+    expect(queryOne('SELECT 1 AS x FROM cohort_members WHERE cohort_id = ? AND user_id = ?', [cohortId, learner.id])).toBeFalsy();
+    const after = await request(app).get('/api/v1/admin/cohort-learner-requests').auth(admin.token, { type: 'bearer' });
+    expect(after.body.data.requests.some((r: { cohortId: string }) => r.cohortId === cohortId)).toBe(false);
+  });
+
+  it('turns sponsor invitations still waiting for the learner into administrator requests at startup', () => {
+    const { sponsor, learner, cohortId } = seed();
+    const invId = randomUUID();
+    execute("INSERT INTO cohort_invitations (id,cohort_id,invited_user_id,invited_by,status) VALUES (?,?,?,?,'pending')", [invId, cohortId, learner.id, sponsor.id]);
+    db.exec(pendingCohortInvitationsToRequests);
+    db.exec(pendingCohortInvitationsToRequests); // idempotent
+    expect(queryOne<{ status: string }>('SELECT status FROM cohort_invitations WHERE id = ?', [invId])?.status).toBe('cancelled');
+    const rows = db.prepare('SELECT email, status, requested_by AS by FROM cohort_learner_requests WHERE cohort_id = ?').all(cohortId);
+    expect(rows).toEqual([{ email: email(learner.id), status: 'pending', by: sponsor.id }]);
   });
 
   it('sponsors still cannot add members directly', async () => {
