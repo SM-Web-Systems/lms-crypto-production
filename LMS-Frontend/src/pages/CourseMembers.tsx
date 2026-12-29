@@ -664,6 +664,7 @@ const CourseMembers: React.FC = () => {
                   <input
                     type="search"
                     placeholder="Find someone on this roster…"
+                    aria-label="Find someone on this roster"
                     value={memberQuery}
                     onChange={(e) => setMemberQuery(e.target.value)}
                     className="w-full rounded-xl border border-neutral-200/90 bg-white pl-10 pr-3 py-2.5 text-sm text-neutral-800 placeholder-neutral-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-accent-teal/30 focus:border-accent-teal/50"

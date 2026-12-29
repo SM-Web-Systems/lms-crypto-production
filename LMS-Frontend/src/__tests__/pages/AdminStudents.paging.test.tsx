@@ -53,11 +53,13 @@ describe('AdminStudents paging', () => {
     await screen.findByText('Page 2 of 2');
     expect(screen.queryByText('Learner 3')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Search students'), { target: { value: 'Learner 3' } });
-    expect(await screen.findByText('All Students (1)', undefined, { timeout: 3000 })).toBeInTheDocument();
+    // The search box waits 300 ms before searching; on a busy CI runner the debounce, fetch and re-render
+    // took just over 3 s (29 Dec), so allow more time.
+    expect(await screen.findByText('All Students (1)', undefined, { timeout: 10000 })).toBeInTheDocument();
     expect(screen.getByText('Learner 3')).toBeInTheDocument();
     expect(getAll).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, search: 'Learner 3' }));
     expect(location).toContain('search=Learner+3');
-  });
+  }, 20000);
 
   it('wallet filter goes to the server', async () => {
     renderAt('/admin/students');

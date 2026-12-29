@@ -35,6 +35,8 @@ const Forum: React.FC = () => {
   // Channels
   const [courses, setCourses] = useState<Course[]>([]);
   const [channelsLoading, setChannelsLoading] = useState(true);
+  const [channelsError, setChannelsError] = useState(false);
+  const [channelsAttempt, setChannelsAttempt] = useState(0);
   const [activeChannel, setActiveChannel] = useState<ChannelId>('general');
 
   // Topic list for active channel
@@ -65,13 +67,15 @@ const Forum: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     setChannelsLoading(true);
+    setChannelsError(false);
     courseService
       .fetchCourses()
       .then((list) => { if (!cancelled) setCourses(list); })
-      .catch(() => { if (!cancelled) setCourses([]); })
+      // WL-90: say the course channels failed instead of showing General alone as if there were none.
+      .catch(() => { if (!cancelled) { setCourses([]); setChannelsError(true); } })
       .finally(() => { if (!cancelled) setChannelsLoading(false); });
     return () => { cancelled = true; };
-  }, []);
+  }, [channelsAttempt]);
 
   const loadTopics = useCallback(async (channelId: ChannelId) => {
     setListError(null);
@@ -415,6 +419,11 @@ const Forum: React.FC = () => {
             <span className="flex items-center gap-1 px-3 py-2 text-sm text-neutral-400">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               Loading channels…
+            </span>
+          ) : channelsError ? (
+            <span role="alert" className="flex items-center gap-2 px-3 py-2 text-sm text-red-700">
+              Course channels could not load.
+              <button type="button" className="underline" onClick={() => setChannelsAttempt((n) => n + 1)}>Try again</button>
             </span>
           ) : (
             courses.map((course) => (

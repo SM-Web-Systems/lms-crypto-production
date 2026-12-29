@@ -478,6 +478,7 @@ const Messages: React.FC = () => {
                   <div className="flex gap-2 items-end rounded-xl border border-neutral-200/90 bg-neutral-50/50 p-2 ring-1 ring-neutral-900/[0.03] focus-within:ring-2 focus-within:ring-accent-teal/25 focus-within:border-accent-teal/30">
                     <TextArea
                       placeholder="Write a message…"
+                      aria-label="Message"
                       value={newMessageBody}
                       onChange={(e) => setNewMessageBody(e.target.value)}
                       onKeyDown={(e) => {
