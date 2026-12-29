@@ -130,7 +130,7 @@ const TADashboard: React.FC = () => {
       </div>
 
       {error && (
-        <div className="flex gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-900">
+        <div role="alert" className="flex gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-900">
           <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" aria-hidden />
           <p className="text-sm">{error}</p>
         </div>

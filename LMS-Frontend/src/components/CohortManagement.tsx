@@ -641,8 +641,17 @@ export const CohortManagement: React.FC<CohortManagementProps> = ({ courses, own
               {cohorts.map((c) => (
                 <React.Fragment key={c.cohortId}>
                   <tr className="border-b hover:bg-gray-50 cursor-pointer" onClick={() => setExpanded(expanded === c.cohortId ? null : c.cohortId)}>
+                    {/* WS-029: keyboard users open the row with this button. */}
                     <td className="py-2 px-3">
-                      {expanded === c.cohortId ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+                      <button
+                        type="button"
+                        aria-expanded={expanded === c.cohortId}
+                        aria-label={`Show details for ${c.name}`}
+                        onClick={(e) => { e.stopPropagation(); setExpanded(expanded === c.cohortId ? null : c.cohortId); }}
+                        className="inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded"
+                      >
+                        {expanded === c.cohortId ? <ChevronDown className="w-4 h-4" aria-hidden /> : <ChevronRight className="w-4 h-4" aria-hidden />}
+                      </button>
                     </td>
                     <td className="py-2 px-3 font-medium">{c.name}</td>
                     <td className="py-2 px-3 text-gray-600">{c.courseName}</td>

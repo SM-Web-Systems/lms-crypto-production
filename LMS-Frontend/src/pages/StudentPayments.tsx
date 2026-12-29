@@ -71,6 +71,7 @@ const StudentPayments: React.FC = () => {
   }, []);
 
   const downloadReceipt = async (paymentId: string) => {
+    if (downloading[paymentId]) return;
     setDownloading((prev) => ({ ...prev, [paymentId]: true }));
     setReceiptErrors((prev) => ({ ...prev, [paymentId]: '' }));
     try {
@@ -167,9 +168,11 @@ const StudentPayments: React.FC = () => {
                               type="button"
                               id={`receipt-${p.paymentId}`}
                               onClick={() => downloadReceipt(p.paymentId)}
-                              disabled={downloading[p.paymentId]}
+                              // aria-disabled, not disabled: disabling the focused button would drop keyboard
+                              // focus (Retry moves focus here before the download starts).
+                              aria-disabled={downloading[p.paymentId] || undefined}
                               aria-busy={downloading[p.paymentId] || undefined}
-                              className="inline-flex items-center text-primary-600 hover:text-primary-800 disabled:opacity-60"
+                              className="inline-flex items-center text-primary-600 hover:text-primary-800 aria-disabled:opacity-60"
                               aria-label={`${downloading[p.paymentId] ? 'Downloading' : 'Download'} receipt for ${p.courseName ?? 'payment'}`}
                             >
                               {downloading[p.paymentId] ? (

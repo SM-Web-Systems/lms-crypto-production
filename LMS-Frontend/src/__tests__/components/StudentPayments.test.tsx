@@ -119,8 +119,11 @@ describe('StudentPayments', () => {
 
     expect(mockDownload).toHaveBeenCalledOnce();
     expect(mockDownload).toHaveBeenCalledWith('/payments/pay-1/receipt', 'receipt-pay-1.pdf');
-    expect(screen.getByRole('button', { name: 'Downloading receipt for Blockchain Fundamentals' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Downloading receipt for Blockchain Fundamentals' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText('Downloading…')).toBeInTheDocument();
+    // A second press while it downloads does nothing.
+    await userEvent.click(screen.getByRole('button', { name: 'Downloading receipt for Blockchain Fundamentals' }));
+    expect(mockDownload).toHaveBeenCalledOnce();
 
     finish();
     await waitFor(() => expect(screen.queryByText('Downloading…')).toBeNull());
@@ -168,12 +171,12 @@ describe('StudentPayments', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /receipt for Blockchain Fundamentals/i }));
     await userEvent.click(screen.getByRole('button', { name: /receipt for DeFi Basics/i }));
-    expect(screen.getByRole('button', { name: /receipt for Blockchain Fundamentals/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /receipt for Blockchain Fundamentals/i })).toHaveAttribute('aria-disabled', 'true');
 
     finishFirst();
     await waitFor(() => expect(screen.getByRole('button', { name: /receipt for Blockchain Fundamentals/i })).toBeEnabled());
     const second = screen.getByRole('button', { name: /receipt for DeFi Basics/i });
-    expect(second).toBeDisabled();
+    expect(second).toHaveAttribute('aria-disabled', 'true');
     expect(second).toHaveAttribute('aria-busy', 'true');
     expect(second).toHaveAccessibleName('Downloading receipt for DeFi Basics');
   });
