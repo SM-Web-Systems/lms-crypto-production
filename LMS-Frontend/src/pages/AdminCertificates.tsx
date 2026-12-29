@@ -1,4 +1,5 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import {
   Award,
   CheckCircle,
@@ -174,6 +175,10 @@ export const ApplicationsPanel: React.FC<ApplicationsPanelProps> = ({
   const [progressCache, setProgressCache] = useState<Record<string, CourseProgress>>({});
   const [rejectModal, setRejectModal] = useState<NftApplication | null>(null);
   const [mintModal, setMintModal] = useState<NftApplication | null>(null);
+  // WS-057: the Mint dialog takes focus, keeps Tab inside, closes on Escape and returns focus.
+  const mintPanel = useRef<HTMLDivElement>(null);
+  const closeMint = useCallback(() => setMintModal(null), []);
+  useDialogFocus(mintPanel, mintModal !== null, closeMint);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -314,19 +319,20 @@ export const ApplicationsPanel: React.FC<ApplicationsPanelProps> = ({
 
       {/* Mint confirmation modal */}
       {mintModal !== null && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="mint-confirm-title"
-          onKeyDown={(e) => e.key === 'Escape' && setMintModal(null)}
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             className="absolute inset-0 bg-neutral-900/50 backdrop-blur-sm"
             aria-hidden
             onClick={() => setMintModal(null)}
           />
-          <div className="relative w-full max-w-md rounded-2xl bg-white shadow-2xl ring-1 ring-neutral-900/[0.08] flex flex-col">
+          <div
+            ref={mintPanel}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mint-confirm-title"
+            tabIndex={-1}
+            className="relative w-full max-w-md rounded-2xl bg-white shadow-2xl ring-1 ring-neutral-900/[0.08] flex flex-col outline-none"
+          >
             <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-neutral-100">
               <div>
                 <h2 id="mint-confirm-title" className="text-base font-bold text-neutral-900">Issue this certificate?</h2>

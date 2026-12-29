@@ -321,7 +321,7 @@ const AdminSubmissions: React.FC = () => {
       {banner}
       {dialog}
       <div className="mb-6">
-        <h1 className="text-3xl font-bold text-gray-900">Submission Review</h1>
+        <h1 className="text-3xl font-bold text-gray-900">Submissions</h1>
         <p className="text-gray-600 mt-1">Browse by course, then select a member to see what they've submitted</p>
       </div>
 

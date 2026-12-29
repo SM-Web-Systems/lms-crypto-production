@@ -260,7 +260,7 @@ const AdminStudents: React.FC = () => {
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-3 mb-8">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Student Management</h1>
+          <h1 className="text-3xl font-bold text-gray-900">Students</h1>
           <p className="text-gray-600 mt-1">Manage student records and information</p>
         </div>
         <div className="flex gap-2 flex-wrap">

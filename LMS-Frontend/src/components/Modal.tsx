@@ -1,4 +1,5 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useId, useRef } from 'react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { X } from 'lucide-react';
 
 interface ModalProps {
@@ -8,39 +9,12 @@ interface ModalProps {
   children: React.ReactNode;
 }
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** Shared dialog (UX-024): same keyboard rules as ConfirmDialog — focus moves in and is trapped, Escape closes, focus returns. */
 const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children }) => {
   const panelRef = useRef<HTMLDivElement>(null);
   const titleId = `${useId()}-title`;
-  // Latest onClose for the document listener without re-binding it each render.
-  const close = useRef(onClose);
-  close.current = onClose;
-
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const opener = document.activeElement as HTMLElement | null;
-    // Leave focus on a field the content auto-focused; otherwise start on the panel.
-    if (!panelRef.current?.contains(document.activeElement)) panelRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); close.current(); return; }
-      if (e.key !== 'Tab' || !panelRef.current) return;
-      const items = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE));
-      if (items.length === 0) { e.preventDefault(); return; }
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      const inside = panelRef.current.contains(active) && active !== panelRef.current;
-      if (e.shiftKey && (active === first || !inside)) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && (active === last || !inside)) { e.preventDefault(); first.focus(); }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      if (opener && document.contains(opener)) opener.focus();
-    };
-  }, [isOpen]);
+  useDialogFocus(panelRef, isOpen, onClose);
 
   if (!isOpen) return null;
 

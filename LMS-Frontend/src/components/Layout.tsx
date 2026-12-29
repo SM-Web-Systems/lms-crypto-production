@@ -289,11 +289,12 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             const isMessages = item.name === 'Messages';
             const badge = isMessages && unreadMessages > 0 ? unreadMessages : 0;
             return (
-              <button
+              // WS-050: real links, so middle-click, open in new tab and the URL preview work.
+              <Link
                 key={item.path}
-                type="button"
+                to={item.path}
                 aria-current={active ? 'page' : undefined}
-                onClick={() => { setMobileNavOpen(false); navigate(item.path); }}
+                onClick={() => setMobileNavOpen(false)}
                 className={[
                   'w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-all duration-200',
                   active
@@ -308,7 +309,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                     {badge > 99 ? '99+' : badge}
                   </span>
                 )}
-              </button>
+              </Link>
             );
           })}
         </nav>

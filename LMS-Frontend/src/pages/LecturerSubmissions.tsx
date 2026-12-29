@@ -141,7 +141,7 @@ const LecturerSubmissions: React.FC = () => {
     <div>
       {banner}
       <div className="mb-6">
-        <h1 className="text-3xl font-bold text-gray-900">Submission Review</h1>
+        <h1 className="text-3xl font-bold text-gray-900">Submissions</h1>
         <p className="text-gray-600 mt-1">Review and grade student submissions for your courses</p>
       </div>
 

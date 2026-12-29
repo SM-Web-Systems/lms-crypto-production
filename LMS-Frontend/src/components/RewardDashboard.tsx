@@ -6,6 +6,7 @@
  */
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { useDialogFocus } from '../hooks/useDialogFocus';
 import { Card, CardContent, CardTitle } from './Card';
 import { Button } from './Button';
 import { RewardFundingDialog } from './RewardFundingDialog';
@@ -108,6 +109,9 @@ const RewardCreateForm: React.FC<{
   onCreated: () => void;
   onClose: () => void;
 }> = ({ role, scopeId, targetType, onCreated, onClose }) => {
+  // WS-056: focus moves in, Tab stays inside, Escape closes, focus returns to "Create reward".
+  const createPanel = useRef<HTMLDivElement>(null);
+  useDialogFocus(createPanel, true, onClose);
   const { user } = useAuth();
   const [rewardType, setRewardType] = useState<RewardType>('custom');
   const [amount, setAmount] = useState('');
@@ -168,8 +172,8 @@ const RewardCreateForm: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 bg-neutral-900/50 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Create Reward">
-      <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
+    <div className="fixed inset-0 bg-neutral-900/50 z-50 flex items-center justify-center p-4">
+      <div ref={createPanel} role="dialog" aria-modal="true" aria-label="Create Reward" tabIndex={-1} className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 outline-none">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-bold text-neutral-900">Create Reward</h3>
           <button type="button" onClick={onClose} className="text-neutral-400 hover:text-neutral-600" aria-label="Close">
