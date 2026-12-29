@@ -16,7 +16,7 @@ test.describe('Admin dashboard', () => {
       await adminPage.goto('/admin');
       expect((await me).ok()).toBeTruthy();
       const nav = adminPage.getByRole('navigation', { name: 'Main navigation' });
-      await expect(nav.getByRole('button', { name: 'Dashboard' })).toBeVisible({ timeout: 15_000 });
+      await expect(nav.getByRole('link', { name: 'Dashboard' })).toBeVisible({ timeout: 15_000 });
       await expect(adminPage.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 15_000 });
     } catch (error) {
       // Evidence for the intermittent CI failure: what the auth calls returned and what the page showed.
