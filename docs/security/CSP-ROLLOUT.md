@@ -2,8 +2,29 @@
 
 The web container (`LMS-Frontend/nginx.docker.conf`) sends a strict Content-Security-Policy in **Report-Only**
 mode. Browsers POST every violation to `/api/v1/csp-report`, which the API logs as `CSP violation`
-(query strings and fragments are stripped). To enforce it, swap the two `add_header` lines in
-`nginx.docker.conf` (both carry the same policy) and redeploy the web image.
+(query strings and fragments are stripped).
+
+## The switch: `LMS_CSP_MODE`
+
+The mode is an environment variable on the **web** container, read at container start by
+`/docker-entrypoint.d/40-lms-csp-mode.sh` (source `LMS-Frontend/docker/40-lms-csp-mode.sh`):
+
+| `LMS_CSP_MODE` | Header sent | Effect |
+| --- | --- | --- |
+| unset, `report-only` or anything else | `Content-Security-Policy-Report-Only` | Nothing blocked, violations logged (default). |
+| `enforce` | `Content-Security-Policy` | Browsers block anything outside the policy; violations still logged. |
+
+The policy text is identical in both modes. No image rebuild is needed to flip it:
+
+1. Set `LMS_CSP_MODE: enforce` under the `web` service's `environment` (in production, in the running overlay
+   for the digest-pinned web image; `docker-compose.yml` passes `${LMS_CSP_MODE:-report-only}`).
+2. Recreate the web container (`docker compose up -d web` with the same overlay). The log shows
+   `lms-csp: Content-Security-Policy mode is enforce`.
+3. Check: `curl -sI https://lms.smwebsystems.com/ | grep -i content-security-policy` shows
+   `Content-Security-Policy:` (no `-Report-Only`).
+4. Rollback: remove the variable (or set `report-only`) and recreate the web container again.
+
+Images built before this switch existed (main 71a07c4 and older) ignore the variable and stay Report-Only.
 
 ## Already checked (19 Nov 2026, cloud, headless Chromium)
 
@@ -39,3 +60,13 @@ Do these on staging with the Report-Only header live, then check the API log for
     Covers `script-src https://static.cloudflareinsights.com` and `connect-src https://cloudflareinsights.com`.
 
 If all pass and the log shows no `CSP violation` for a few days of normal traffic, enforce.
+
+## Status (29 Dec 2026)
+
+- Production (main 71a07c4) sends Report-Only; checked from a browser on the live site.
+- Code read on main since the 19 Nov check: the new course video player (#386) uses a Cloudflare Stream
+  `iframe` (`frame-src https:`) and presigned S3 uploads (`connect-src https://*.amazonaws.com`); Cloudflare
+  analytics was added in #379. No inline scripts, `eval` or third-party script tags were found in the SPA.
+- Still open: items 1-10 above on iPhone Safari, and a read of the production API log for `CSP violation`
+  lines (needs server access). Item 10 can only be seen on production.
+

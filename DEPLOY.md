@@ -4,13 +4,36 @@ Single reference for health checks, environment, Docker, rate limits, and secret
 
 ## Health checks
 
+### Public uptime monitor (production)
+
+Point any external uptime monitor at:
+
+```
+https://lms.smwebsystems.com/api/v1/health
+```
+
+- Expect HTTP **200**, `Content-Type: application/json`, and a body with `"status":"ok"`. Where the monitor
+  supports a keyword check, require the text `"status":"ok"` too: it also fails when the API answers but the
+  database check does not.
+- **Do not use `https://lms.smwebsystems.com/health` (or `/healthz`).** On the public site those paths are served
+  by the web container's SPA fallback, so they return the HTML home page with 200 even when the API is down.
+  Checked on 29 Dec 2026: `/health` and `/healthz` returned `text/html`; `/api/v1/health` returned
+  `{"status":"ok",...,"buildSha":"71a07c4...","checks":{"db":{"status":"ok"}}}`.
+- Staging uses the same path: `https://testnet-lms.smwebsystems.com/api/v1/health`.
+- The server-side monitor (`scripts/lms-health-monitor.sh`, `LMS_API_URL`), the smoke test and the release
+  checklist already use `/api/v1/health`.
+
+The body is safe to expose: status, timestamp, build SHA, writer-hold state and the DB check. Nothing else.
+
+### All health URLs
+
 | URL | Use case |
 |-----|----------|
-| `GET /health` | Direct to **LMS-Server** (port `3001` in dev, or `api` container internally). |
-| `GET /api/v1/health` | Same JSON body; use when probes must stay under `/api/v1`. |
-| `GET http://<edge>/health` | **nginx edge** (`docker/nginx.edge.conf`) proxies to the API `/health`. Prefer this for port-80 checks. |
+| `GET https://lms.smwebsystems.com/api/v1/health` | **Public monitor URL** (see above). |
+| `GET /health` | Direct to **LMS-Server** only (port `3001` in dev, or the `api` container internally, as the Docker healthcheck does). Not routed to the API on the public site. |
+| `GET http://<edge>/health` | Only with the bundled `docker/nginx.edge.conf`, which proxies it to the API. Production's edge proxy does not, so do not rely on it there. |
 
-Example response: `{"status":"ok","timestamp":"..."}`.
+Example response: `{"status":"ok","timestamp":"...","buildSha":"...","writerHold":{"active":false},"checks":{"db":{"status":"ok"}}}`.
 
 **Do not** point load balancers only at a data-heavy route (e.g. students list); use one of the URLs above.
 
