@@ -11,6 +11,8 @@ import {
   ErrorCodes,
 } from '../types/index.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { getUserPermissions } from '../middleware/rbac.js';
+import { canAccessCourse } from '../services/courseAccessService.js';
 import { auditLog } from '../services/auditService.js';
 
 /** Escape HTML special characters to prevent stored XSS. */
@@ -102,11 +104,27 @@ function rowToPost(row: {
   };
 }
 
+/**
+ * A course channel is open only to people who can open that course's roster (the same rule as Course
+ * members); forum moderators keep access. The General channel (no course) stays open to everyone.
+ * Not-found rather than forbidden, so course ids cannot be probed.
+ */
+function assertCourseChannelAccess(userId: string | undefined, courseId: string | null | undefined): void {
+  if (!courseId) return;
+  if (!userId) throw new AppError('Authentication required', 401, ErrorCodes.UNAUTHORIZED);
+  const permissions = new Set(getUserPermissions(userId));
+  if (permissions.has('forum.moderate')) return;
+  if (!canAccessCourse(userId, courseId, permissions, 'members')) {
+    throw new AppError('Course not found', 404, ErrorCodes.NOT_FOUND);
+  }
+}
+
 export async function getTopics(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
   try {
     // ?courseId=<id> for a specific course channel; ?courseId=general (or omitted) for the general channel
     const rawCourseId = req.query.courseId as string | undefined;
     const filterGeneral = !rawCourseId || rawCourseId === 'general';
+    if (!filterGeneral) assertCourseChannelAccess(req.user?.userId, rawCourseId);
 
     // LMS-PAGINATION-001: paginate topics
     const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 50, 1), 100);
@@ -197,6 +215,7 @@ export async function getTopic(req: AuthRequest, res: Response, next: NextFuncti
     if (!row || row.is_deleted === 1) {
       throw new AppError('Topic not found', 404, ErrorCodes.NOT_FOUND);
     }
+    assertCourseChannelAccess(req.user?.userId, row.course_id);
 
     res.json({
       success: true,
@@ -211,13 +230,14 @@ export async function getPosts(req: AuthRequest, res: Response, next: NextFuncti
   try {
     const { topicId } = req.params;
 
-    const topicExists = queryOne<{ id: string; is_deleted: number }>(
-      'SELECT id, is_deleted FROM forum_topics WHERE id = ?',
+    const topicExists = queryOne<{ id: string; is_deleted: number; course_id: string | null }>(
+      'SELECT id, is_deleted, course_id FROM forum_topics WHERE id = ?',
       [topicId]
     );
     if (!topicExists) {
       throw new AppError('Topic not found', 404, ErrorCodes.NOT_FOUND);
     }
+    assertCourseChannelAccess(req.user?.userId, topicExists.course_id);
 
     // LMS-PAGINATION-001: paginate posts
     const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 50, 1), 100);
@@ -305,6 +325,7 @@ export async function createTopic(req: AuthRequest, res: Response, next: NextFun
       if (!courseExists) {
         throw new AppError('Course not found', 404, ErrorCodes.NOT_FOUND);
       }
+      assertCourseChannelAccess(userId, resolvedCourseId);
     }
 
     const author = queryOne<User>('SELECT id, name, email FROM users WHERE id = ?', [userId]);
@@ -364,13 +385,14 @@ export async function createPost(req: AuthRequest, res: Response, next: NextFunc
     const { topicId } = req.params;
     const { body } = req.body;
 
-    const topicExists = queryOne<{ id: string; is_deleted: number }>(
-      'SELECT id, is_deleted FROM forum_topics WHERE id = ?',
+    const topicExists = queryOne<{ id: string; is_deleted: number; course_id: string | null }>(
+      'SELECT id, is_deleted, course_id FROM forum_topics WHERE id = ?',
       [topicId]
     );
     if (!topicExists) {
       throw new AppError('Topic not found', 404, ErrorCodes.NOT_FOUND);
     }
+    assertCourseChannelAccess(req.user?.userId, topicExists.course_id);
     if (topicExists.is_deleted === 1) {
       throw new AppError('Cannot reply to a removed topic', 403, ErrorCodes.FORBIDDEN);
     }
