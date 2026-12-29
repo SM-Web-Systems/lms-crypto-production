@@ -22,6 +22,7 @@ const StudentWalletStatusCard: React.FC<Props> = ({ user }) => {
   const [error, setError] = useState(false);
   const xlmUsdc = useXlmUsdcPrice();
   const [copied, setCopied] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     setStatus(null); setError(false);
@@ -32,13 +33,16 @@ const StudentWalletStatusCard: React.FC<Props> = ({ user }) => {
       .then((s) => { if (!cancelled) { setStatus(s); setLoading(false); } })
       .catch(() => { if (!cancelled) { setError(true); setLoading(false); } });
     return () => { cancelled = true; };
-  }, [user.id, user.walletAddress, user.walletLinkingStatus]);
+  }, [user.id, user.walletAddress, user.walletLinkingStatus, attempt]);
 
+  // WL-49: the result is announced (live region), and a failed copy says so instead of doing nothing.
+  const [copyFailed, setCopyFailed] = useState(false);
   function copyAddress(addr: string) {
+    setCopyFailed(false);
     navigator.clipboard.writeText(addr).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    }).catch(() => {});
+    }).catch(() => setCopyFailed(true));
   }
 
   // State A — no wallet
@@ -82,7 +86,6 @@ const StudentWalletStatusCard: React.FC<Props> = ({ user }) => {
             className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 transition-colors"
           >
             Manage wallet connection
-            <ExternalLink className="h-3 w-3" aria-hidden="true" />
           </Link>
         </CardContent>
       </Card>
@@ -95,7 +98,8 @@ const StudentWalletStatusCard: React.FC<Props> = ({ user }) => {
       <Card>
         <CardContent className="flex items-center gap-3 py-5">
           <Wallet className="h-5 w-5 text-neutral-400 shrink-0" aria-hidden="true" />
-          <p className="text-sm text-neutral-500">Unable to load wallet details. Try refreshing.</p>
+          <p className="text-sm text-neutral-500">Unable to load wallet details.</p>
+          <button type="button" onClick={() => setAttempt((n) => n + 1)} className="touch-target text-sm font-medium text-accent-teal underline">Try again</button>
         </CardContent>
       </Card>
     );
@@ -135,9 +139,11 @@ const StudentWalletStatusCard: React.FC<Props> = ({ user }) => {
                 >
                   {truncateAddress(walletAddr)}
                   <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  {copied && <span className="text-emerald-600 font-sans not-italic">Copied!</span>}
                 </button>
               )}
+              <span aria-live="polite" className="block text-xs font-sans">
+                {copied ? <span className="text-emerald-600">Copied!</span> : copyFailed ? <span className="text-red-700">Couldn't copy. Select the address and copy it yourself.</span> : null}
+              </span>
             </div>
           </div>
 

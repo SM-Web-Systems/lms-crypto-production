@@ -614,8 +614,8 @@ const StudentQuizzes: React.FC = () => {
         <div>
           <h1 className="text-3xl font-bold text-neutral-800">Quizzes</h1>
           <p className="text-neutral-600 mt-1">
-            Open a quiz for instructions, then answer one question at a time. You can bookmark or share the URL to
-            resume (progress is kept in this browser until you submit).
+            Open a quiz for instructions, then answer one question at a time. If you leave before submitting, your
+            answers so far are kept in this browser and you can pick up where you left off.
           </p>
         </div>
       </div>
