@@ -61,15 +61,19 @@ describe('UX-017 capability rules', () => {
 describe('UX-020 partner navigation', () => {
   it.each(['teaching-assistant', 'sponsor', 'employer', 'parent', 'teacher'] as Workspace[])('%s nav has Messages and Profile', ws => {
     renderLayout(user(ws), `/${ws === 'teaching-assistant' ? 'ta' : ws}`);
-    const links = Array.from(nav().querySelectorAll('button')).map(b => b.textContent);
+    const links = Array.from(nav().querySelectorAll('a')).map(b => b.textContent);
     expect(links).toContain('Messages');
     expect(links).toContain('Profile');
   });
 
   it('TA nav no longer lists Courses and Grade, which were the same page', () => {
     renderLayout(user('teaching-assistant', ['course.grade_pending']), '/ta');
-    const items = Array.from(nav().querySelectorAll('button')).map(b => b.textContent);
+    const items = Array.from(nav().querySelectorAll('a')).map(b => b.textContent);
     expect(items).toEqual(['Dashboard', 'Messages', 'Profile']);
+    // WS-050: menu items are links with a real address and mark the current page.
+    const dashboard = screen.getByRole('link', { name: 'Dashboard' });
+    expect(dashboard).toHaveAttribute('href', '/ta');
+    expect(dashboard).toHaveAttribute('aria-current', 'page');
   });
 
   it('header user menu reaches Profile, Notification settings and Sign out', async () => {
@@ -78,7 +82,8 @@ describe('UX-020 partner navigation', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(trigger);
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile');
+    // The menu's Profile link (the side menu has its own Profile link too, now a real link: WS-050).
+    expect(screen.getAllByRole('link', { name: 'Profile' }).map(a => a.getAttribute('href'))).toContain('/profile');
     expect(screen.getByRole('link', { name: 'Notification settings' })).toHaveAttribute('href', '/settings/notifications');
     await userEvent.keyboard('{Escape}');
     expect(trigger).toHaveAttribute('aria-expanded', 'false');

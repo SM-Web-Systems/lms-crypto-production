@@ -211,6 +211,19 @@ describe('RewardDashboard', () => {
       expect(screen.getByText('Create Reward')).toBeInTheDocument();
     });
   });
+
+  it('WS-056: the Create Reward dialog takes focus, closes on Escape and returns focus', async () => {
+    mockListRewards.mockResolvedValue([]);
+    render(<RewardDashboard role="sponsor" scopeId="cohort1" />);
+    const opener = (await screen.findByText('New Reward')).closest('button') as HTMLButtonElement;
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole('dialog', { name: 'Create Reward' });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create Reward' })).toBeNull());
+    expect(opener).toHaveFocus();
+  });
 });
 
 describe('StudentRewardsPanel', () => {

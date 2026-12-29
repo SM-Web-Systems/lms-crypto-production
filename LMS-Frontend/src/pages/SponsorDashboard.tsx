@@ -613,7 +613,7 @@ const SponsorDashboard: React.FC = () => {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-neutral-900">Sponsor / Cohort Portal</h1>
+          <h1 className="text-xl font-bold text-neutral-900">Sponsor Portal</h1>
           <p className="text-sm text-neutral-600 mt-0.5">
             {adminMode
               ? 'Platform enrollment and certificate analytics.'
