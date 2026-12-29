@@ -20,6 +20,7 @@ export default function DocumentsScreen() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
@@ -31,7 +32,7 @@ export default function DocumentsScreen() {
       const res = await documentsService.getAll(params);
       setDocuments(res.documents);
     } catch (e) {
-      setError(getErrorMessage(e, 'Could not load documents.'));
+      setError(getErrorMessage(e, 'Could not load resources.'));
     } finally {
       setLoading(false);
     }
@@ -49,7 +50,10 @@ export default function DocumentsScreen() {
   const handleDownload = async (doc: CourseDocument) => {
     try {
       setDownloadingId(doc.id);
-      await documentsService.download(doc.id, doc.fileName);
+      setNotice(null);
+      // P2-13: without a share sheet the file can't be opened here, so say so instead of finishing silently.
+      const opened = await documentsService.download(doc.id, doc.fileName);
+      if (!opened) setNotice(`"${doc.title}" downloaded, but this phone can't open a share menu. Open Resources on the LMS website to get the file.`);
     } catch (e) {
       setError(getErrorMessage(e, 'Could not download file.'));
     } finally {
@@ -70,7 +74,7 @@ export default function DocumentsScreen() {
         <Text className="text-sm text-neutral-500">Course documents and learning materials</Text>
       </View>
 
-      <Input value={searchTerm} onChangeText={setSearchTerm} placeholder="Search documents…" />
+      <Input value={searchTerm} onChangeText={setSearchTerm} placeholder="Search resources…" />
 
       {categories.length > 0 ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -93,9 +97,10 @@ export default function DocumentsScreen() {
       ) : null}
 
       {error ? <ErrorBanner message={error} onRetry={load} /> : null}
+      {notice ? <Text accessibilityRole="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{notice}</Text> : null}
 
       {documents.length === 0 ? (
-        <EmptyState icon="library-outline" title="No documents found" message="Resources will appear here when uploaded by your instructor." />
+        <EmptyState icon="library-outline" title="No resources found" message="Resources will appear here when uploaded by your instructor." />
       ) : (
         documents.map((doc) => (
           <Card key={doc.id}>
