@@ -206,9 +206,9 @@ describe('an archived course takes no new learners', () => {
     const made = await request(app).post('/api/v1/admin/cohorts').set(admin.auth).send({ name: 'Before', courseId: c.id, sponsorUserId: sponsor.id });
     expect(made.status).toBe(201);
     const cohortId = made.body.data.id ?? made.body.data.cohortId;
-    // An invitation sent before archiving.
+    // A sponsor's request to add a learner, filed before archiving (only administrators add learners).
     expect((await request(app).post(`/api/v1/admin/cohorts/${cohortId}/invite`).set(sponsor.auth).send({ emails: [learner.email] })).status).toBe(200);
-    const invitation = db.prepare("SELECT id FROM cohort_invitations WHERE cohort_id = ? AND invited_user_id = ?").get(cohortId, learner.id) as { id: string };
+    const pending = db.prepare("SELECT id FROM cohort_learner_requests WHERE cohort_id = ? AND status = 'pending'").get(cohortId) as { id: string };
     expect(sponsorCourseOptions(sponsor.id).some((x) => x.id === c.id)).toBe(true);
 
     await archive(admin.auth, c.id);
@@ -219,11 +219,10 @@ describe('an archived course takes no new learners', () => {
     for (const who of [admin, sponsor]) {
       expect((await request(app).post(`/api/v1/admin/cohorts/${cohortId}/invite`).set(who.auth).send({ emails: ['x@test.invalid'] })).status).toBe(409);
     }
-    const accept = await request(app).post(`/api/v1/students/me/class-invitations/${invitation.id}/accept`).set(learner.auth);
-    expect(accept.status).toBe(409);
+    // Approving the old request is refused; declining it is still allowed.
+    expect((await request(app).post(`/api/v1/admin/cohort-learner-requests/${pending.id}/approve`).set(admin.auth)).status).toBe(409);
     expect(has(learner.id, c.code)).toBe(false);
-    // Declining is still allowed.
-    expect((await request(app).post(`/api/v1/students/me/class-invitations/${invitation.id}/decline`).set(learner.auth)).status).toBe(200);
+    expect((await request(app).post(`/api/v1/admin/cohort-learner-requests/${pending.id}/reject`).set(admin.auth)).status).toBe(200);
   });
 });
 

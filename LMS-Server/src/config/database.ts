@@ -9,7 +9,7 @@ import { paystackCheckoutSchema } from './paystackCheckoutSchema.js';
 import { rewardClaimSchema } from './rewardClaimSchema.js';
 import { ammaActivationSchema } from './ammaActivationSchema.js';
 import { classInvitationSchema } from './classInvitationSchema.js';
-import { cohortInvitationSchema } from './cohortInvitationSchema.js';
+import { cohortInvitationSchema, pendingCohortInvitationsToRequests } from './cohortInvitationSchema.js';
 import { parentInvitationSchema } from './parentInvitationSchema.js';
 import { emailInvitationSchema } from './emailInvitationSchema.js';
 import { roleRequestSchema } from './roleRequestSchema.js';
@@ -1874,6 +1874,10 @@ startupMigrations.push(() => db.exec(rewardClaimSchema));
 startupMigrations.push(() => db.exec(ammaActivationSchema));
 startupMigrations.push(() => db.exec(classInvitationSchema));
 startupMigrations.push(() => db.exec(cohortInvitationSchema));
+startupMigrations.push(() => {
+  // Needs the users table, which a fresh database only has after the base schema is applied.
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'").get()) db.exec(pendingCohortInvitationsToRequests);
+});
 startupMigrations.push(() => db.exec(parentInvitationSchema));
 startupMigrations.push(() => db.exec(emailInvitationSchema));
 startupMigrations.push(() => db.exec(roleRequestSchema));

@@ -28,7 +28,11 @@ vi.mock('../../services/cohortService', () => ({
     transitionStatus: vi.fn(),
     getStatusLog: vi.fn(),
     bulkInviteToCohort: vi.fn(),
-    sponsorInviteToCohort: vi.fn(),
+    sponsorRequestLearners: vi.fn(),
+    listMyLearnerRequests: vi.fn().mockResolvedValue([]),
+    cancelLearnerRequest: vi.fn(),
+    listLearnerRequests: vi.fn().mockResolvedValue([]),
+    decideLearnerRequest: vi.fn(),
     sendPaymentReminder: vi.fn(),
   },
 }));
@@ -43,7 +47,11 @@ const mockBulkApply = cohortService.bulkApply as ReturnType<typeof vi.fn>;
 const mockTransitionStatus = cohortService.transitionStatus as ReturnType<typeof vi.fn>;
 const mockGetStatusLog = cohortService.getStatusLog as ReturnType<typeof vi.fn>;
 const mockBulkInvite = cohortService.bulkInviteToCohort as ReturnType<typeof vi.fn>;
-const mockSponsorInvite = cohortService.sponsorInviteToCohort as ReturnType<typeof vi.fn>;
+const mockSponsorInvite = cohortService.sponsorRequestLearners as ReturnType<typeof vi.fn>;
+const mockMyRequests = cohortService.listMyLearnerRequests as ReturnType<typeof vi.fn>;
+const mockCancelRequest = cohortService.cancelLearnerRequest as ReturnType<typeof vi.fn>;
+const mockAdminRequests = cohortService.listLearnerRequests as ReturnType<typeof vi.fn>;
+const mockDecide = cohortService.decideLearnerRequest as ReturnType<typeof vi.fn>;
 const mockSendReminder = cohortService.sendPaymentReminder as ReturnType<typeof vi.fn>;
 
 const sampleCourses = [
@@ -434,21 +442,46 @@ describe('CohortManagement', () => {
     });
   });
 
-  // F7 (user decision 26 Nov 2026): sponsors invite; learners join only after accepting.
-  it('lets a sponsor invite learners, who join only after accepting', async () => {
+  // User decision 29 Dec 2026: only administrators add learners; a sponsor's emails become requests.
+  it('turns a sponsor invite into requests for an administrator, and lists and cancels them', async () => {
     const user = userEvent.setup();
     mockGetCohort.mockResolvedValue({ cohort: sampleCohort, members: [] });
     mockSponsorInvite.mockResolvedValue({ sent: 2, invalid: [] });
+    mockMyRequests.mockResolvedValue([{ id: 'r1', status: 'pending', email: 'alice@test.com', createdAt: '2026-12-29', respondedAt: null }]);
+    mockCancelRequest.mockResolvedValue(undefined);
     render(<CohortManagement courses={sampleCourses} ownerOnly />);
     await user.click(await screen.findByText('Acme Cohort'));
 
     expect(await screen.findByTestId('invite-form')).toBeInTheDocument();
-    expect(screen.getByText(/join \(and enrol in the course\) only if they accept/i)).toBeInTheDocument();
+    expect(screen.getByText(/Only administrators add learners to a cohort/)).toBeInTheDocument();
+    expect(screen.getByTestId('btn-invite')).toHaveTextContent('Send request');
     await user.type(screen.getByTestId('invite-emails-input'), 'alice@test.com, bob@test.com');
     await user.click(screen.getByTestId('btn-invite'));
     await waitFor(() => expect(mockSponsorInvite).toHaveBeenCalledWith('coh1', ['alice@test.com', 'bob@test.com']));
     expect(mockBulkInvite).not.toHaveBeenCalled();
-    expect(await screen.findByTestId('sponsor-invite-result')).toHaveTextContent('Sent 2 invitations. Learners join once they accept.');
+    expect(await screen.findByTestId('sponsor-invite-result')).toHaveTextContent('Sent 2 requests to an administrator. Learners are added once an administrator approves.');
+    expect(await screen.findByTestId('my-learner-requests')).toHaveTextContent('Waiting for an administrator');
+    await user.click(screen.getByText('Cancel request'));
+    await waitFor(() => expect(mockCancelRequest).toHaveBeenCalledWith('coh1', 'r1'));
+    expect(mockAdminRequests).not.toHaveBeenCalled();
+  });
+
+  it('shows administrators the sponsor requests and approves or declines them', async () => {
+    const user = userEvent.setup();
+    mockAdminRequests.mockResolvedValueOnce([
+      { id: 'r1', cohortId: 'coh1', cohortName: 'Acme Cohort', courseTitle: 'Test Course', email: 'alice@test.com', learnerName: 'Alice',
+        hasAccount: true, requestedBy: 'Sponsor A', status: 'pending', createdAt: '2026-12-29', decidedAt: null },
+      { id: 'r2', cohortId: 'coh1', cohortName: 'Acme Cohort', courseTitle: 'Test Course', email: 'new@test.com', learnerName: null,
+        hasAccount: false, requestedBy: 'Sponsor A', status: 'pending', createdAt: '2026-12-29', decidedAt: null },
+    ]).mockResolvedValue([]);
+    mockDecide.mockResolvedValue(undefined);
+    render(<CohortManagement courses={sampleCourses} />);
+    const panel = await screen.findByTestId('learner-requests');
+    expect(panel).toHaveTextContent('Sponsor requests to add learners (2)');
+    expect(panel).toHaveTextContent('no account yet');
+    await user.click(screen.getAllByText('Approve and add')[0]);
+    await waitFor(() => expect(mockDecide).toHaveBeenCalledWith('r1', 'approve'));
+    await waitFor(() => expect(screen.queryByTestId('learner-requests')).not.toBeInTheDocument());
   });
 
   // SP-F2: Invite button calls bulkInviteToCohort

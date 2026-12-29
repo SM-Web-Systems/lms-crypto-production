@@ -1515,6 +1515,18 @@ CREATE TABLE IF NOT EXISTS cohort_invitations (
 );
 CREATE INDEX IF NOT EXISTS idx_cohort_invitations_user ON cohort_invitations(invited_user_id, status);
 CREATE INDEX IF NOT EXISTS idx_cohort_invitations_cohort ON cohort_invitations(cohort_id, status);
+CREATE TABLE IF NOT EXISTS cohort_learner_requests (
+  id TEXT PRIMARY KEY NOT NULL,
+  cohort_id TEXT NOT NULL REFERENCES sponsor_cohorts(id) ON DELETE CASCADE,
+  email TEXT NOT NULL,
+  requested_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status TEXT NOT NULL CHECK (status IN ('pending','approved','rejected','cancelled')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  decided_at TEXT,
+  decided_by TEXT REFERENCES users(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cohort_learner_requests_status ON cohort_learner_requests(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_cohort_learner_requests_cohort ON cohort_learner_requests(cohort_id, status);
 CREATE TABLE IF NOT EXISTS parent_invitations (
   id TEXT PRIMARY KEY NOT NULL,
   parent_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
