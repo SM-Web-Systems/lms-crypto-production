@@ -35,6 +35,8 @@ export default function ForumScreen() {
   const [newBody, setNewBody] = useState('');
   const [replyBody, setReplyBody] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [postsError, setPostsError] = useState<string | null>(null);
+  const [replyError, setReplyError] = useState<string | null>(null);
 
   useEffect(() => {
     courseService.fetchCourses().then(setCourses).catch(() => setCourses([])).finally(() => setLoading(false));
@@ -59,18 +61,28 @@ export default function ForumScreen() {
     if (!loading) loadTopics(activeChannel);
   }, [activeChannel, loading, loadTopics]);
 
+  // A failed reply load says so with Try again, instead of showing an empty thread (mobile audit P2-11).
+  const loadPosts = useCallback(async (topicId: string) => {
+    setPostsLoading(true);
+    setPostsError(null);
+    try {
+      setPosts(await forumService.getPosts(topicId));
+    } catch (e) {
+      setPostsError(getErrorMessage(e, 'Could not load the replies.'));
+    } finally {
+      setPostsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
+    setReplyError(null);
     if (!selectedTopic) {
       setPosts([]);
+      setPostsError(null);
       return;
     }
-    setPostsLoading(true);
-    forumService
-      .getPosts(selectedTopic.id)
-      .then(setPosts)
-      .catch(() => setPosts([]))
-      .finally(() => setPostsLoading(false));
-  }, [selectedTopic]);
+    loadPosts(selectedTopic.id);
+  }, [selectedTopic?.id, loadPosts]);
 
   const handleCreateTopic = async () => {
     if (!user || !newTitle.trim() || !newBody.trim()) return;
@@ -95,6 +107,7 @@ export default function ForumScreen() {
   const handleReply = async () => {
     if (!user || !selectedTopic || !replyBody.trim()) return;
     setSubmitting(true);
+    setReplyError(null);
     try {
       await forumService.createPost(user, selectedTopic.id, { body: replyBody.trim() });
       setReplyBody('');
@@ -106,7 +119,7 @@ export default function ForumScreen() {
       if (updatedTopic) setSelectedTopic(updatedTopic);
       await loadTopics(activeChannel);
     } catch (e) {
-      setError(getErrorMessage(e, 'Could not post reply.'));
+      setReplyError(getErrorMessage(e, 'Could not post reply.'));
     } finally {
       setSubmitting(false);
     }
@@ -116,7 +129,8 @@ export default function ForumScreen() {
 
   if (selectedTopic) {
     return (
-      <KeyboardAvoid><ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" className="flex-1 bg-neutral-50" contentContainerClassName="p-4 gap-4 pb-8">
+      <KeyboardAvoid><ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" className="flex-1 bg-neutral-50" contentContainerClassName="p-4 gap-4 pb-8"
+        refreshControl={<RefreshControl refreshing={postsLoading && posts.length > 0} onRefresh={() => loadPosts(selectedTopic.id)} tintColor={brand.accent.teal} />}>
         <Pressable onPress={() => setSelectedTopic(null)} accessibilityRole="button" className="min-h-[44px] flex-row items-center gap-2 self-start">
           <Ionicons name="arrow-back" size={18} color={brand.primary.dark} />
           <Text className="font-semibold text-neutral-800">Back to discussions</Text>
@@ -128,9 +142,10 @@ export default function ForumScreen() {
           </Text>
           <Text className="mt-3 text-sm text-neutral-700">{selectedTopic.body}</Text>
         </Card>
-        {postsLoading ? (
+        {postsError ? <ErrorBanner message={postsError} onRetry={() => loadPosts(selectedTopic.id)} /> : null}
+        {postsLoading && posts.length === 0 ? (
           <LoadingView message="Loading replies…" />
-        ) : (
+        ) : postsError ? null : (
           posts.map((post) => (
             <View key={post.id} className="rounded-xl border border-neutral-200 bg-white p-3">
               <Text className="text-xs font-semibold text-neutral-500">{post.author?.name ?? 'Unknown'}</Text>
@@ -140,6 +155,7 @@ export default function ForumScreen() {
           ))
         )}
         <Input label="Reply" value={replyBody} onChangeText={setReplyBody} placeholder="Write a reply…" multiline />
+        {replyError ? <ErrorBanner message={replyError} /> : null}
         <Button label={submitting ? 'Posting…' : 'Post reply'} onPress={handleReply} disabled={submitting || !replyBody.trim()} />
       </ScrollView></KeyboardAvoid>
     );
@@ -179,7 +195,8 @@ export default function ForumScreen() {
           <Input label="Title" value={newTitle} onChangeText={setNewTitle} placeholder="Topic title" />
           <Input label="Body" value={newBody} onChangeText={setNewBody} placeholder="What would you like to discuss?" multiline />
           <View className="mt-3">
-            <Button label={submitting ? 'Creating…' : 'Create topic'} onPress={handleCreateTopic} disabled={submitting} />
+            <Button label={submitting ? 'Creating…' : 'Create topic'} onPress={handleCreateTopic}
+              disabled={submitting || !newTitle.trim() || !newBody.trim()} />
           </View>
         </Card>
       ) : null}

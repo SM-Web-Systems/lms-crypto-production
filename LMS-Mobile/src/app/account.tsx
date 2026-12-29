@@ -95,7 +95,7 @@ export default function AccountScreen(){
     <Card><CardTitle>Account deletion</CardTitle>
       {errors.deletion ? <ErrorBanner message={errors.deletion} onRetry={()=>{void load('deletion');}}/> : deletion===null ? <Text>Loading deletion status…</Text> : <>
         {pending ? <>
-          <Text className="my-2">Deletion requested. Grace period ends: {deletion.gracePeriodEndsAt||'Check your request status'}</Text>
+          <Text className="my-2">Deletion requested. Grace period ends: {deletion.gracePeriodEndsAt ? formatWhen(deletion.gracePeriodEndsAt) : 'Check your request status'}</Text>
           <Button label="Cancel account deletion" disabled={!!busy} onPress={()=>act('cancel',async()=>{
             await accountService.cancelDeletion();setConfirmation('');await load('deletion');await refresh();setMessage('Account deletion cancelled.');
           })}/>

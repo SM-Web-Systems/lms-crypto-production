@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
-import { View, Text, ScrollView, Alert, Share } from 'react-native';
+import { View, Text, ScrollView, Alert, Share, RefreshControl } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { backOr } from '@/utils/navigation';
 import * as Linking from 'expo-linking';
@@ -45,11 +45,13 @@ export default function CertificateDetailScreen() {
   const [error, setError] = useState<string | null>(null);
   const [credential, setCredential] = useState<MyCredential | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const loadCredential = useCallback(async () => {
+  // quiet: a pull-to-refresh keeps the details on screen instead of swapping them for a spinner.
+  const loadCredential = useCallback(async (quiet = false) => {
     if (!id) return;
     setError(null);
-    setLoading(true);
+    if (!quiet) setLoading(true);
     try {
       const creds = await credentialService.fetchMyCredentials();
       const found = creds.find((c) => c.credentialId === id) ?? null;
@@ -61,6 +63,7 @@ export default function CertificateDetailScreen() {
       setError(getErrorMessage(e, 'Could not load certificate details.'));
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [id]);
 
@@ -140,7 +143,7 @@ export default function CertificateDetailScreen() {
       <View className="flex-1 bg-neutral-50 p-4">
         <ErrorBanner
           message={error ?? 'Certificate not found.'}
-          onRetry={loadCredential}
+          onRetry={() => loadCredential()}
         />
         <View className="mt-3">
           <Button label="Back to certificates" variant="outline" onPress={() => backOr(router, '/(student)/certificates')} />
@@ -157,7 +160,8 @@ export default function CertificateDetailScreen() {
   return (
     <ScrollView
       className="flex-1 bg-neutral-50"
-      contentContainerClassName="p-4 gap-4 pb-8">
+      contentContainerClassName="p-4 gap-4 pb-8"
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadCredential(true); }} tintColor={brand.accent.teal} />}>
       {/* Header */}
       <Card>
         <View className="items-center py-2">

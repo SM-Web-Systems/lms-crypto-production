@@ -26,7 +26,8 @@ export const documentsService = {
     return `${API_BASE_URL}/documents/${id}/download`;
   },
 
-  async download(id: string, fallbackName?: string): Promise<void> {
+  /** Downloads and opens the share sheet. Returns false when this phone has no share sheet (nothing opened). */
+  async download(id: string, fallbackName?: string): Promise<boolean> {
     const token = await getAuthToken();
     const url = this.getDownloadUrl(id);
     const safeName = (fallbackName || `document-${id}`).replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -37,14 +38,14 @@ export const documentsService = {
     if (result.status !== 200) {
       throw new ApiRequestError({ message: 'Could not download the file.', status: result.status });
     }
-    if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(result.uri);
-    }
+    if (!(await Sharing.isAvailableAsync())) return false;
+    await Sharing.shareAsync(result.uri);
+    return true;
   },
 
   async getCategories(): Promise<string[]> {
     const response = await api.get<ApiResponse<{ categories: string[] }>>('/documents/categories');
-    const data = assertApiSuccess(response, 'Could not load document categories.');
+    const data = assertApiSuccess(response, 'Could not load resource categories.');
     return data.categories ?? [];
   },
 };
