@@ -78,7 +78,7 @@ describe('AUTH-13 real-process database bootstrap', { timeout: 60000 }, () => {
     expect(first.status, first.stderr).toBe(0);
     const upgraded = new Database(file);
     checks.push(upgraded);
-    expect(seedHelpCenter(upgraded)).toEqual({ newCategories: 7, newArticles: 30 });
+    expect(seedHelpCenter(upgraded)).toEqual({ newCategories: 7, newArticles: 37 });
     upgraded.prepare("UPDATE kb_articles SET title = 'Edited' WHERE slug = 'cannot-sign-in'").run();
     upgraded.close();
 
