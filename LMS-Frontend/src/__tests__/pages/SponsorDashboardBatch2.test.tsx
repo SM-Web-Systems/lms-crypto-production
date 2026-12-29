@@ -267,6 +267,16 @@ describe('SponsorDashboard — Batch 2 Enhancements', () => {
     expect(mockExportImpactCsv).toHaveBeenCalled();
   });
 
+  it('WS-025: a failed CSV export keeps the loaded report and says what failed', async () => {
+    const user = userEvent.setup();
+    mockExportImpactCsv.mockRejectedValueOnce(new Error('export broke'));
+    renderWithRoute('/sponsor/impact');
+    await waitFor(() => expect(screen.getByText('45')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /export.*impact/i }));
+    expect(await screen.findByText('export broke')).toBeInTheDocument();
+    expect(screen.getByText('45')).toBeInTheDocument();
+  });
+
   // ─── Accessibility ──────────────────────────────────────────────────
 
   it('D3B2-FE-10: tab buttons have accessible aria-labels', async () => {

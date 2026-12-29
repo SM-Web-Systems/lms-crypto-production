@@ -251,7 +251,7 @@ const RewardCreateForm: React.FC<{
           </label>
 
           {error && (
-            <p className="text-sm text-red-600" data-testid="create-error">{error}</p>
+            <p role="alert" className="text-sm text-red-600" data-testid="create-error">{error}</p>
           )}
 
           <div className="flex gap-2 justify-end pt-2">
@@ -501,7 +501,7 @@ export const RewardDashboard: React.FC<RewardDashboardProps> = ({
 
       <CardContent className="p-5">
         {error && (
-          <div className="flex gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-900 mb-4">
+          <div role="alert" className="flex gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-900 mb-4">
             <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" aria-hidden />
             <p className="text-sm">{error}</p>
           </div>

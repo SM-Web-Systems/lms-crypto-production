@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Coins, RefreshCw, AlertCircle, CheckCircle, Loader2 } from 'lucide-react';
 import { Card, CardContent, CardTitle } from '../components/Card';
 import { Button } from '../components/Button';
@@ -6,11 +6,30 @@ import { getErrorMessage } from '../utils/apiError';
 import { useConfirmAction, type ConfirmActionOptions } from '../hooks/useConfirmAction';
 import {
   platformCreditService, stellarPayLink, stroopsToXlm, xlmToStroops,
-  type Beneficiary, type BackingIntent, type Summary,
+  type Beneficiary, type BackingIntent, type Summary, type Reconciliation,
 } from '../services/platformCreditService';
 
 const when = (iso: string) => new Date(iso).toLocaleString();
 const field = 'w-full rounded-md border border-neutral-300 px-3 py-2 text-sm';
+
+// WS-054: show the reconciliation as labelled rows instead of raw JSON.
+const words = (key: string) => key.replace(/Stroops$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
+function reconValue(key: string, value: unknown): string {
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (/Stroops$/.test(key) && (typeof value === 'string' || typeof value === 'number')) return `${stroopsToXlm(String(value))} XLM`;
+  if (value === null || value === undefined) return '—';
+  if (typeof value === 'object') return Object.entries(value as Record<string, unknown>).map(([k, v]) => `${words(k)}: ${reconValue(k, v)}`).join(' · ');
+  return String(value);
+}
+function ReconciliationResult({ result }: { result: Reconciliation }) {
+  return (
+    <dl data-testid="recon-result" className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1 text-xs text-neutral-700">
+      {Object.entries(result).map(([k, v]) => (
+        <Fragment key={k}><dt className="font-medium">{words(k)}</dt><dd className="break-words">{reconValue(k, v)}</dd></Fragment>
+      ))}
+    </dl>
+  );
+}
 
 function CopyField({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
@@ -60,7 +79,7 @@ export default function AdminPlatformCredit() {
   const [beneficiary, setBeneficiary] = useState('');
   const [creditXlm, setCreditXlm] = useState('');
   const [creditReason, setCreditReason] = useState('');
-  const [recon, setRecon] = useState<string | null>(null);
+  const [recon, setRecon] = useState<Reconciliation | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [verifyErrors, setVerifyErrors] = useState<Record<string, string>>({});
 
@@ -119,7 +138,8 @@ export default function AdminPlatformCredit() {
           {notice && <div role="status" className="flex gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"><CheckCircle className="h-5 w-5 shrink-0" aria-hidden />{notice}</div>}
           {summary === null && !error && <p role="status" className="text-sm text-neutral-500 flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" aria-hidden />Loading…</p>}
           {summary && (
-            <table className="w-full text-sm" aria-label="Backing pools">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[32rem] text-sm" aria-label="Backing pools">
               <thead><tr className="text-left text-xs uppercase text-neutral-500"><th className="py-1">Network</th><th>Deposited</th><th>Credit given</th><th>On hold</th><th>Available</th></tr></thead>
               <tbody>{summary.pools.map(p => (
                 <tr key={p.network} className="border-t border-neutral-100">
@@ -128,11 +148,12 @@ export default function AdminPlatformCredit() {
                   <td>{stroopsToXlm(p.reservedStroops)} XLM</td><td className="font-medium">{stroopsToXlm(p.availableStroops)} XLM</td>
                 </tr>))}</tbody>
             </table>
+            </div>
           )}
           <div className="flex items-center gap-3">
             <Button size="sm" variant="outline" type="button" disabled={busy}
-              onClick={() => void run('Reconciliation finished.', async () => { const r = await platformCreditService.reconcile('public'); setRecon(JSON.stringify(r)); })}>Reconcile public ledger</Button>
-            {recon && <code className="text-xs break-all text-neutral-600" data-testid="recon-result">{recon}</code>}
+              onClick={() => void run('Reconciliation finished.', async () => { const r = await platformCreditService.reconcile('public'); setRecon(r); })}>Reconcile public ledger</Button>
+            {recon && <ReconciliationResult result={recon} />}
           </div>
         </CardContent>
       </Card>
@@ -158,7 +179,7 @@ export default function AdminPlatformCredit() {
             <ul className="divide-y divide-neutral-100">
               {summary.backingIntents.slice(0, 10).map(i => (
                 <li key={i.id} className="py-3 space-y-2">
-                  <p className="text-sm"><span className="font-medium">{stroopsToXlm(i.amount_stroops)} XLM</span> on {i.network} · {i.reason} · <span data-testid={`intent-${i.id}`}>{i.effective_status.replace('_', ' ')}</span> · {when(i.created_at)}</p>
+                  <p className="text-sm"><span className="font-medium">{stroopsToXlm(i.amount_stroops)} XLM</span> on {i.network} · {i.reason} · <span data-testid={`intent-${i.id}`}>{i.effective_status.replace(/_/g, ' ')}</span> · {when(i.created_at)}</p>
                   {i.effective_status === 'awaiting_deposit' && created?.id !== i.id && <DepositInstructions intent={i} />}
                   {i.effective_status === 'awaiting_deposit' && (
                     <details className="text-sm">

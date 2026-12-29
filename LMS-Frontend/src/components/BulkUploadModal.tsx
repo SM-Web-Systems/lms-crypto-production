@@ -80,6 +80,8 @@ export default function BulkUploadModal({
   const [sectionTempId, setSectionTempId] = useState('');
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  // WS-053: file problems show inside the dialog instead of a browser alert.
+  const [fileErrors, setFileErrors] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Reset when opened
@@ -132,9 +134,7 @@ export default function BulkUploadModal({
       });
     }
 
-    if (errors.length > 0) {
-      alert(errors.join('\n'));
-    }
+    setFileErrors(errors);
     if (valid.length > 0) {
       setQueue((prev) => [...prev, ...valid]);
     }
@@ -154,7 +154,7 @@ export default function BulkUploadModal({
 
   const startUpload = async () => {
     if (!weekTempId || !sectionTempId) {
-      alert('Please select a week and section first.');
+      setFileErrors(['Select a week and section first.']);
       return;
     }
     const pending = queue.filter((f) => f.status === 'pending' || f.status === 'failed');
@@ -323,6 +323,12 @@ export default function BulkUploadModal({
           </p>
 
           {/* File list */}
+          {fileErrors.length > 0 && (
+            <ul role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 space-y-0.5">
+              {fileErrors.map((msg) => <li key={msg}>{msg}</li>)}
+            </ul>
+          )}
+
           {queue.length > 0 && (
             <div className="space-y-2" data-testid="bulk-upload-file-list">
               {queue.map((qf) => (

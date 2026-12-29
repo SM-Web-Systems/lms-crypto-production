@@ -114,7 +114,7 @@ const EmployerDashboard: React.FC = () => {
       </div>
 
       {error && (
-        <div className="flex gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-900">
+        <div role="alert" className="flex gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-900">
           <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" aria-hidden />
           <p className="text-sm">{error}</p>
         </div>
@@ -179,7 +179,7 @@ const EmployerDashboard: React.FC = () => {
                   <Button variant="outline" size="sm" type="button" onClick={() => { setCreating(false); setNewTeamName(''); setCreateError(null); }}>
                     Cancel
                   </Button>
-                  {createError && <p className="text-xs text-red-600">{createError}</p>}
+                  {createError && <p role="alert" className="text-xs text-red-600">{createError}</p>}
                 </form>
               )}
 

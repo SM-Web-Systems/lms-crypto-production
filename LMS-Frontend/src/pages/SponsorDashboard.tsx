@@ -147,6 +147,7 @@ const ImpactReportTab: React.FC<{ refreshTick: number }> = ({ refreshTick }) => 
   const [error, setError] = useState<string | null>(null);
   const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
   const [exportingCsv, setExportingCsv] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const loadImpact = useCallback(async (range?: DateRange) => {
     const current = generation.next();
@@ -182,19 +183,27 @@ const ImpactReportTab: React.FC<{ refreshTick: number }> = ({ refreshTick }) => 
 
   const handleExportCsv = useCallback(async () => {
     setExportingCsv(true);
+    setExportError(null);
     try {
       await sponsorService.exportImpactCsv(dateRange);
     } catch (e) {
-      setError(getErrorMessage(e, 'CSV export failed.'));
+      // WS-025: an export failure keeps the loaded report on screen.
+      setExportError(getErrorMessage(e, 'CSV export failed.'));
     } finally {
       setExportingCsv(false);
     }
   }, [dateRange]);
 
+  // WS-059: the date filter is rendered once, above every state, so typed dates survive loading and errors.
+  const filter = <DateRangeFilter onApply={handleDateApply} onClear={handleDateClear} />;
+  const exportFailure = exportError ? (
+    <p role="alert" className="text-sm text-red-700">{exportError}</p>
+  ) : null;
+
   if (loading)
     return (
       <div className="space-y-4">
-        <DateRangeFilter onApply={handleDateApply} onClear={handleDateClear} />
+        {filter}
         <div className="py-12 text-center text-neutral-500 text-sm">Loading impact report…</div>
       </div>
     );
@@ -202,8 +211,8 @@ const ImpactReportTab: React.FC<{ refreshTick: number }> = ({ refreshTick }) => 
   if (error)
     return (
       <div className="space-y-3">
-        <DateRangeFilter onApply={handleDateApply} onClear={handleDateClear} />
-        <div className="flex gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-900">
+        {filter}
+        <div role="alert" className="flex gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-900">
           <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" aria-hidden />
           <p className="text-sm">{error}</p>
         </div>
@@ -216,7 +225,7 @@ const ImpactReportTab: React.FC<{ refreshTick: number }> = ({ refreshTick }) => 
   if (!impact || impact.cohorts.length === 0)
     return (
       <div className="space-y-4">
-        <DateRangeFilter onApply={handleDateApply} onClear={handleDateClear} />
+        {filter}
         <div className="py-12 text-center">
           <BarChart2 className="h-10 w-10 text-neutral-300 mx-auto mb-3" aria-hidden />
           <p className="text-neutral-500 text-sm">
@@ -226,8 +235,10 @@ const ImpactReportTab: React.FC<{ refreshTick: number }> = ({ refreshTick }) => 
       </div>
     );
 
+  // The filter stays the first child in every state, so React keeps the same instance (and its typed dates).
   return (
     <div className="space-y-6">
+      {filter}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-sm text-neutral-600">
           Current completion and issued certificates, counted per cohort membership.
@@ -247,8 +258,7 @@ const ImpactReportTab: React.FC<{ refreshTick: number }> = ({ refreshTick }) => 
           Export Impact CSV
         </Button>
       </div>
-
-      <DateRangeFilter onApply={handleDateApply} onClear={handleDateClear} />
+      {exportFailure}
 
       <p className="text-xs text-neutral-500">Dates filter cohort creation in UTC. Progress reflects current status.</p>
 
@@ -816,7 +826,7 @@ const SponsorDashboard: React.FC = () => {
           <>
             {exportError && <ResourceError message={exportError} retry={handleExport} />}
             {error && (
-              <div className="flex gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-900">
+              <div role="alert" className="flex gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-900">
                 <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" aria-hidden />
                 <p className="text-sm">{error}</p>
                 <Button size="sm" variant="outline" onClick={courseResource.load}>
@@ -915,25 +925,24 @@ const SponsorDashboard: React.FC = () => {
                                   <tr
                                     className="hover:bg-neutral-50/60 transition-colors cursor-pointer"
                                     onClick={() => toggleRow(c.courseId)}
-                                    role="button"
-                                    tabIndex={0}
-                                    aria-expanded={isExpanded}
-                                    aria-label={c.courseName}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter' || e.key === ' ') {
-                                        e.preventDefault();
-                                        toggleRow(c.courseId);
-                                      }
-                                    }}
                                   >
+                                    {/* WS-058: a real button in the first cell keeps the row a table row for screen readers. */}
                                     <td className="px-4 py-3 text-neutral-400">
-                                      {isLoading ? (
-                                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                                      ) : isExpanded ? (
-                                        <ChevronDown className="h-4 w-4" aria-hidden />
-                                      ) : (
-                                        <ChevronRight className="h-4 w-4" aria-hidden />
-                                      )}
+                                      <button
+                                        type="button"
+                                        aria-expanded={isExpanded}
+                                        aria-label={c.courseName}
+                                        onClick={(e) => { e.stopPropagation(); toggleRow(c.courseId); }}
+                                        className="inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded"
+                                      >
+                                        {isLoading ? (
+                                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                                        ) : isExpanded ? (
+                                          <ChevronDown className="h-4 w-4" aria-hidden />
+                                        ) : (
+                                          <ChevronRight className="h-4 w-4" aria-hidden />
+                                        )}
+                                      </button>
                                     </td>
                                     <td className="px-4 py-3">
                                       <p className="font-medium text-neutral-900">{c.courseName}</p>
