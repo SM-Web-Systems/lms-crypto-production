@@ -37,10 +37,9 @@ describe('nginx.docker.conf security headers', () => {
     expect(directive('report-uri')).toBe('report-uri /api/v1/csp-report');
   });
 
-  it('keeps the commented enforce line identical to the Report-Only policy', () => {
+  it('has exactly one CSP add_header line, so the LMS_CSP_MODE switch rewrites the whole policy', () => {
     const raw = readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../nginx.docker.conf'), 'utf8');
-    const enforce = raw.match(/#\s*add_header Content-Security-Policy\s+"([^"]+)"/)?.[1];
-    expect(enforce).toBe(headerValue('Content-Security-Policy-Report-Only'));
+    expect(raw.match(/add_header Content-Security-Policy(-Report-Only)? "/g)).toHaveLength(1);
   });
 
   it('turns off browser features the LMS never uses', () => {

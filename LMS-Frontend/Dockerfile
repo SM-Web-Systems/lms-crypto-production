@@ -21,5 +21,8 @@ FROM nginx:alpine
 ARG BUILD_SHA=unknown
 LABEL org.opencontainers.image.revision=$BUILD_SHA
 COPY nginx.docker.conf /etc/nginx/conf.d/default.conf
+# LMS_CSP_MODE=enforce switches the CSP from Report-Only to enforcing at container start (default report-only).
+COPY --chmod=755 docker/40-lms-csp-mode.sh /docker-entrypoint.d/40-lms-csp-mode.sh
+ENV LMS_CSP_MODE=report-only
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80

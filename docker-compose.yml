@@ -11,7 +11,7 @@
 # Do NOT add a proxy service here — it would conflict with host port 80.
 #
 # Start: docker compose up --build -d
-# Health: GET https://lms.smwebsystems.com/health
+# Health: GET https://lms.smwebsystems.com/api/v1/health (JSON). Plain /health on the public site is the web page.
 
 # Docker's json-file default is unbounded; cap each container at 5 x 50 MB.
 # The health monitor reads only the last few minutes of logs.
@@ -70,6 +70,9 @@ services:
         VITE_AMMA_WALLET_URL: https://ammawallet.com/
         BUILD_SHA: ${BUILD_SHA:-unknown}
     container_name: lms-web
+    environment:
+      # report-only (default) or enforce. See docs/security/CSP-ROLLOUT.md.
+      LMS_CSP_MODE: ${LMS_CSP_MODE:-report-only}
     expose:
       - "80"
     restart: unless-stopped

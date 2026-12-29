@@ -193,6 +193,15 @@ jobs:
               done
               wget -S -q -O /dev/null http://127.0.0.1/sw.js 2>&1 | grep -qi "^ *Cache-Control: no-cache"
             '
+          # LMS_CSP_MODE=enforce (docs/security/CSP-ROLLOUT.md) sends the same policy as an enforcing header.
+          docker run --rm --network none --entrypoint sh --env LMS_CSP_MODE=enforce "$web_id" -ec '
+              /docker-entrypoint.d/40-lms-csp-mode.sh
+              nginx -t
+              nginx
+              wget -S -q -O /dev/null http://127.0.0.1/ 2> /tmp/headers
+              grep -qiE "^ *Content-Security-Policy: default-src .*report-uri /api/v1/csp-report" /tmp/headers
+              if grep -qiE "^ *Content-Security-Policy-Report-Only:" /tmp/headers; then echo "still Report-Only"; exit 1; fi
+            '
 
   e2e:
     name: E2E Tests (${{ matrix.browser }})
