@@ -1,16 +1,9 @@
 const { getDefaultConfig } = require('expo/metro-config');
 const { withNativeWind } = require('nativewind/metro');
-const path = require('path');
 
 const config = getDefaultConfig(__dirname);
 
-// This repository uses separate lockfiles rather than package-manager workspaces.
-// Include the dependency-free presentation helper shared with the web client.
-config.watchFolders = [...(config.watchFolders ?? []), path.resolve(__dirname, '../LMS-Frontend/src')];
-// Transformed sibling code must resolve against the pinned native dependencies.
-config.resolver.nodeModulesPaths = [
-  path.resolve(__dirname, 'node_modules'),
-  ...(config.resolver.nodeModulesPaths ?? []),
-];
+// The app bundles only its own folder. Imports from LMS-Frontend are type-only (erased by Babel), so Metro never
+// needs the web folder; app-bundles-alone.test.ts fails if a runtime import from it comes back.
 
 module.exports = withNativeWind(config, { input: './src/global.css' });

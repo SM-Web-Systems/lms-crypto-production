@@ -8,7 +8,7 @@ import { setPushSession } from '../services/pushNotifications';
 import { lockOfflineSession, offlineLearning, setOfflineSession } from '../services/offlineLearningNative';
 import { getStoredToken, setStoredToken, clearStoredToken } from '../lib/token';
 import { canStudy } from '../utils/authorization';
-import { currentSessionUser } from '../../../LMS-Frontend/src/utils/rolePresentation';
+import { currentSessionUser } from '@/utils/rolePresentation';
 import type { User } from '../types/api';
 
 export interface AuthContextType {
