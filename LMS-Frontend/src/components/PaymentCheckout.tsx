@@ -45,6 +45,7 @@ export function PaymentCheckout({
   const [error, setError] = useState<string | null>(null);
   const [stellarInstructions, setStellarInstructions] = useState<StellarInstructions | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [copyFailedField, setCopyFailedField] = useState<string | null>(null);
   const xlmUsdc = useXlmUsdcPrice();
 
   if (priceCents === 0 || paymentMethods.length === 0) {
@@ -82,11 +83,14 @@ export function PaymentCheckout({
     }
   };
 
+  // WL-89: show the check only when the copy worked; otherwise say so.
   const copyToClipboard = async (text: string, field: string) => {
+    setCopyFailedField(null);
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      // best-effort — clipboard API may be denied
+      setCopyFailedField(field);
+      return;
     }
     setCopiedField(field);
     setTimeout(() => setCopiedField(null), 2000);
@@ -117,10 +121,11 @@ export function PaymentCheckout({
 
             <div className="bg-neutral-50 rounded p-3 space-y-2">
               <div>
-                <label className="text-xs text-neutral-500">Destination Address</label>
+                <span id="pay-destination-label" className="text-xs text-neutral-500">Destination address</span>
                 <div className="flex items-center gap-2">
-                  <code className="text-xs break-all flex-1">{stellarInstructions.destinationAddress}</code>
+                  <code aria-labelledby="pay-destination-label" className="text-xs break-all flex-1">{stellarInstructions.destinationAddress}</code>
                   <button
+                    type="button"
                     onClick={() => copyToClipboard(stellarInstructions.destinationAddress, 'address')}
                     className="text-neutral-400 hover:text-neutral-600"
                     aria-label="Copy destination address"
@@ -131,10 +136,14 @@ export function PaymentCheckout({
               </div>
 
               <div>
-                <label className="text-xs text-neutral-500">Memo (required)</label>
+                <span id="pay-memo-label" className="text-xs text-neutral-500">Memo (required)</span>
+                <p id="pay-memo-help" className="text-xs text-neutral-500">
+                  The memo tells us the payment is yours. Your wallet may call it &quot;memo&quot; or &quot;note&quot;.
+                </p>
                 <div className="flex items-center gap-2">
-                  <code className="text-sm font-mono font-bold">{stellarInstructions.memo}</code>
+                  <code aria-labelledby="pay-memo-label" aria-describedby="pay-memo-help" className="text-sm font-mono font-bold">{stellarInstructions.memo}</code>
                   <button
+                    type="button"
                     onClick={() => copyToClipboard(stellarInstructions.memo, 'memo')}
                     className="text-neutral-400 hover:text-neutral-600"
                     aria-label="Copy memo"
@@ -144,6 +153,11 @@ export function PaymentCheckout({
                 </div>
               </div>
             </div>
+
+            <p aria-live="polite" className="text-xs">
+              {copiedField === 'address' ? 'Destination address copied.' : copiedField === 'memo' ? 'Memo copied.' : null}
+              {copyFailedField ? <span className="text-red-700">Couldn't copy. Select the text and copy it yourself.</span> : null}
+            </p>
 
             <p className="text-xs text-neutral-500">
               Your payment will be confirmed automatically once the transaction is detected.
