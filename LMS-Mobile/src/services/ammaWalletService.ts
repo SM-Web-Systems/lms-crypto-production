@@ -87,6 +87,7 @@ export const ammaWalletService = {
           invalid_state: 'The sign-in session expired. Please start again.',
           assertion_failed: 'AmmaWallet could not verify your identity. Please start again.',
           already_used: 'This sign-in was already used. Please start again.',
+          reauth_required: 'AmmaWallet did not confirm a fresh password sign-in. Please sign in again.',
           service_unavailable: 'AmmaWallet sign-in is not available right now. Please try again later.',
         };
         throw new Error(messages[error] || 'AmmaWallet could not complete sign-in. Please try again.');

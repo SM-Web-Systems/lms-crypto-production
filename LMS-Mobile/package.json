@@ -120,14 +120,14 @@
     },
     "@expo/cli": {
       "glob": "14.0.6",
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.31"
     },
     "@expo/fingerprint": {
       "glob": "14.0.6",
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.31"
     },
     "@oclif/core": {
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.31"
     },
     "chromium-edge-launcher": {
       "glob": "$glob",

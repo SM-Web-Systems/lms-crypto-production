@@ -10,6 +10,7 @@ import { getUserRoles, hasPermission } from '../middleware/rbac.js';
 import { assertNotLastSuperAdmin } from '../services/roleSecurityService.js';
 import type { LegacyRole } from '../types/index.js';
 import * as sso from '../services/ammaWalletSSOService.js';
+import { freshAuth } from './helpers/ssoFreshAuth.js';
 
 function actor(roleId: string, legacy: LegacyRole = 'student') {
   const id = randomUUID();
@@ -159,7 +160,7 @@ describe('A02 — effective role replacement and token invalidation', () => {
     vi.spyOn(sso,'validateState').mockImplementation(() => undefined);
     vi.spyOn(sso,'checkStateBinding').mockReturnValue('bound');
     execute("UPDATE users SET auth_provider='ammawallet', ammawallet_user_id='audit-wallet-user' WHERE id=?", [target.id]);
-    vi.spyOn(sso,'verifyAssertion').mockResolvedValue({userId:'audit-wallet-user',email:target.email,isEmailVerified:true,firstName:null,lastName:null,mainnetWalletAddress:null});
+    vi.spyOn(sso,'verifyAssertion').mockImplementation(freshAuth({userId:'audit-wallet-user',email:target.email,isEmailVerified:true,firstName:null,lastName:null,mainnetWalletAddress:null}));
     try {
       const res = await request(app).get('/api/v1/auth/amma-callback?assertion=audit&state=audit');
       expect(res.status).toBe(302);

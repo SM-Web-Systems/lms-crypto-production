@@ -80,6 +80,14 @@ describe('Wallet connection and recovery journeys', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('same verified email');
     expect(screen.getByRole('button', {name: 'Connect AmmaWallet'})).toBeInTheDocument();
   });
+  it('says when AmmaWallet did not confirm a fresh password, at sign-in and on the profile', () => {
+    const message = 'AmmaWallet did not confirm a fresh password sign-in. Please sign in again.';
+    const login = render(<MemoryRouter initialEntries={['/login?sso_error=reauth_required']}><Login/></MemoryRouter>);
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    login.unmount();
+    render(<AmmaWalletConnection user={user} errorCode="reauth_required"/>);
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+  });
   it('opens the internal sign-in form with safe connection instructions', () => {
     render(<MemoryRouter initialEntries={['/login?sso_error=link_required']}><Login/></MemoryRouter>);
     expect(screen.getByLabelText('Password')).toBeInTheDocument();

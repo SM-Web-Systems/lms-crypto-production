@@ -14,8 +14,6 @@ import { getAuthorizationContext } from '../services/authorizationService.js';
 import { sendPasswordResetEmail } from "../services/emailService.js";
 import {
   buildSsoInitiateUrl,
-  promptLoginEnabled,
-  stateRequiresFreshLogin,
   isFreshAuthTime,
   validateState,
   verifyAssertion,
@@ -642,8 +640,7 @@ export function ammaLogin(
     const frontendUrl = (process.env.FRONTEND_URL || 'https://lms.smwebsystems.com').replace(/\/$/, '');
     // The callback target is the LMS API endpoint (not the frontend SPA route)
     const callbackUrl = `${frontendUrl}/api/v1/auth/amma-callback`;
-    // Web only, and only while AMMA_SSO_PROMPT_LOGIN=true: ask AmmaWallet for the password every time.
-    const {url, state} = buildSsoInitiateUrl(callbackUrl, mobile, { promptLogin: !mobile && promptLoginEnabled() });
+    const {url, state} = buildSsoInitiateUrl(callbackUrl, mobile);
     // AUTH-14: bind the state to this browser (the mobile auth browser keeps it for the round trip).
     setStateBindingCookie(res, state, callbackUrl);
     res.redirect(302, url);
@@ -762,9 +759,9 @@ export async function ammaCallback(
       return safeRedirectError(reportVerifyFailure(err, mobile ? 'mobile' : link ? 'link' : 'web'));
     }
 
-    // 2b. A prompt=login attempt must come back with a password entry from the last 5 minutes.
-    if (!mobile && !link && stateRequiresFreshLogin(state) && !isFreshAuthTime(ammaUser.authTime)) {
-      logger.warn({ module: 'ammaCallback', event: 'amma_sso_auth_not_fresh', client: 'web',
+    // 2b. Every attempt (web, mobile, link) must come back with a password entry from the last 5 minutes.
+    if (!isFreshAuthTime(ammaUser.authTime)) {
+      logger.warn({ module: 'ammaCallback', event: 'amma_sso_auth_not_fresh', client: mobile ? 'mobile' : link ? 'link' : 'web',
         authTime: typeof ammaUser.authTime === 'number' ? 'stale' : 'missing' }, 'SSO sign-in refused: no recent AmmaWallet password entry');
       return safeRedirectError('reauth_required');
     }

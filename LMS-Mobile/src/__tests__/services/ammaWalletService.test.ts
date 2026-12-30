@@ -59,6 +59,7 @@ describe('proof-bound Amma Wallet mobile sign-in',()=>{
   it.each([
     ['email_required','add and verify an email'], ['email_unverified','Verify your email'],
     ['link_required','Connect AmmaWallet'], ['identity_conflict','original AmmaWallet account'],
+    ['reauth_required','AmmaWallet did not confirm a fresh password sign-in. Please sign in again.'],
   ])('provides actionable recovery for %s without exchanging a session',async(error,message)=>{
     browser.mockImplementationOnce(async(initial)=>response(initial,{url:response(initial).url.replace('code='+code,'error='+error)}));
     await expect(ammaWalletService.signIn()).rejects.toThrow(message);

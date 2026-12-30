@@ -84,7 +84,9 @@ const location = new URL(initiate.headers.get('location'));
 assert.equal(location.origin, 'http://localhost:5174');
 const callback = new URL(location.searchParams.get('callback'));
 assert.equal(callback.origin, 'http://localhost:5173');
-const assertion = await (await api('http://127.0.0.1:3002/api/v1/sso/token', { method: 'POST', token: learner.accessToken, body: { callbackUrl: callback.href, state: location.searchParams.get('state') } })).json();
+// As the Wallet's sign-in page does for prompt=login: a one-use app sign-in token, not a wallet session.
+const { appSignInToken } = await (await api('http://127.0.0.1:3002/api/v1/auth/login', { method: 'POST', body: { ...accounts.learner, appSignIn: true } })).json();
+const assertion = await (await api('http://127.0.0.1:3002/api/v1/sso/token', { method: 'POST', token: appSignInToken, body: { callbackUrl: callback.href, state: location.searchParams.get('state') } })).json();
 callback.searchParams.set('assertion', assertion.assertionToken);
 callback.searchParams.set('state', location.searchParams.get('state'));
 const callbackResponse = await api(callback, { expected: 302 });
