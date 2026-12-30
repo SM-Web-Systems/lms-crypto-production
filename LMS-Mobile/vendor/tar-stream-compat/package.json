@@ -5,6 +5,6 @@
   "main": "index.cjs",
   "license": "MIT",
   "dependencies": {
-    "tar-modern": "npm:tar@8.1.7"
+    "tar-modern": "npm:tar@8.2.3"
   }
 }
