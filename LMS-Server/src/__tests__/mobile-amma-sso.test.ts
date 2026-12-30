@@ -6,6 +6,7 @@ import { db, execute, queryOne } from '../config/database.js';
 import * as wallet from '../services/ammaWalletSSOService.js';
 import logger from '../utils/logger.js';
 import { bindingCookie } from './helpers/ssoBinding.js';
+import { freshAuth } from './helpers/ssoFreshAuth.js';
 
 const verifier = randomBytes(32).toString('hex');
 const challenge = createHash('sha256').update(verifier).digest('base64url');
@@ -18,7 +19,7 @@ const identity: wallet.AmmaWalletSSOUser = {
 beforeEach(() => {
   // Production migrations add these columns; tests use the canonical schema fixture.
   db.exec('ALTER TABLE users ADD COLUMN auth_provider TEXT; ALTER TABLE users ADD COLUMN ammawallet_user_id TEXT');
-  vi.spyOn(wallet, 'verifyAssertion').mockResolvedValue(identity);
+  vi.spyOn(wallet, 'verifyAssertion').mockImplementation(freshAuth(identity));
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 

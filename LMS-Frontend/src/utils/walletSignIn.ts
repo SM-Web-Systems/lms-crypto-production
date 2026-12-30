@@ -23,5 +23,5 @@ export const SSO_ERROR_MESSAGES: Record<string, string> = {
   account_unavailable: 'This LMS account is unavailable. Contact your LMS administrator.',
   account_disabled: 'This account has been switched off by an administrator. Contact your administrator to get access back.',
   cancelled: 'AmmaWallet sign-in was cancelled. You can try again.',
-  reauth_required: 'Please enter your AmmaWallet password to sign in. Start again below.',
+  reauth_required: 'AmmaWallet did not confirm a fresh password sign-in. Please sign in again.',
 };

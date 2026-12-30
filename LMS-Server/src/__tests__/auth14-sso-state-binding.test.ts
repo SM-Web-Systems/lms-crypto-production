@@ -13,6 +13,7 @@ import * as sso from '../services/ammaWalletSSOService.js';
 import { ammaKeyConfigWarnings } from '../services/ammaKeyConfig.js';
 import logger from '../utils/logger.js';
 import { bindingCookie } from './helpers/ssoBinding.js';
+import { freshAuth } from './helpers/ssoFreshAuth.js';
 
 const identity: sso.AmmaWalletSSOUser = {
   userId: 'auth14-identity', email: 'auth14-learner@example.invalid',
@@ -22,7 +23,7 @@ const ASSERTION = 'auth14-fixture-assertion';
 
 beforeEach(() => {
   db.exec('ALTER TABLE users ADD COLUMN auth_provider TEXT; ALTER TABLE users ADD COLUMN ammawallet_user_id TEXT');
-  vi.spyOn(sso, 'verifyAssertion').mockResolvedValue({...identity});
+  vi.spyOn(sso, 'verifyAssertion').mockImplementation(freshAuth(identity));
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 

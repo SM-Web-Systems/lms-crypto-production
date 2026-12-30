@@ -5,6 +5,7 @@ import { Keypair } from '@stellar/stellar-sdk';
 import { createHash } from 'node:crypto';
 import app from '../app.js';
 import { bindingCookie } from './helpers/ssoBinding.js';
+import { freshAuth } from './helpers/ssoFreshAuth.js';
 import { db, execute, queryOne, createSession } from '../config/database.js';
 import { generateToken } from '../config/jwt.js';
 import * as sso from '../services/ammaWalletSSOService.js';
@@ -21,7 +22,7 @@ const verifier = 'a'.repeat(64);
 
 beforeEach(() => {
   db.exec('ALTER TABLE users ADD COLUMN auth_provider TEXT; ALTER TABLE users ADD COLUMN ammawallet_user_id TEXT');
-  vi.spyOn(sso, 'verifyAssertion').mockResolvedValue({...identity});
+  vi.spyOn(sso, 'verifyAssertion').mockImplementation(freshAuth(identity));
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
@@ -72,7 +73,7 @@ describe('Amma identity and explicit linking policy', () => {
     vi.stubEnv('AMMA_SSO_WALLET_NETWORK', 'testnet');
     vi.stubEnv('AMMA_WALLET_URL', 'https://wallet-test.example.invalid');
     vi.stubEnv('AMMA_SSO_ISSUER', 'https://wallet-test.example.invalid');
-    vi.mocked(sso.verifyAssertion).mockResolvedValue({...identity, mainnetWalletAddress: null, testnetWalletAddress: nextAddress});
+    vi.mocked(sso.verifyAssertion).mockImplementation(freshAuth({...identity, mainnetWalletAddress: null, testnetWalletAddress: nextAddress}));
     expectError(await callback(), 'identity_conflict');
     expect(row()).toEqual(before);
   });
@@ -80,7 +81,7 @@ describe('Amma identity and explicit linking policy', () => {
     vi.stubEnv('AMMA_SSO_WALLET_NETWORK', 'testnet');
     vi.stubEnv('AMMA_WALLET_URL', 'https://wallet-test.example.invalid');
     vi.stubEnv('AMMA_SSO_ISSUER', 'https://wallet-test.example.invalid');
-    vi.mocked(sso.verifyAssertion).mockResolvedValue({...identity, mainnetWalletAddress: null, testnetWalletAddress: nextAddress});
+    vi.mocked(sso.verifyAssertion).mockImplementation(freshAuth({...identity, mainnetWalletAddress: null, testnetWalletAddress: nextAddress}));
     expect((await callback()).headers.location).toContain('/sso-callback#token=');
     expect(queryOne('SELECT ammawallet_issuer, wallet_network, walletAddress FROM users WHERE email = ?', [email])).toEqual({
       ammawallet_issuer: 'https://wallet-test.example.invalid', wallet_network: 'testnet', walletAddress: nextAddress,
@@ -90,7 +91,7 @@ describe('Amma identity and explicit linking policy', () => {
     vi.stubEnv('AMMA_SSO_WALLET_NETWORK', 'testnet');
     vi.stubEnv('AMMA_WALLET_URL', 'https://wallet-test.example.invalid');
     vi.stubEnv('AMMA_SSO_ISSUER', 'https://wallet-test.example.invalid');
-    vi.mocked(sso.verifyAssertion).mockResolvedValue({...identity, mainnetWalletAddress: null});
+    vi.mocked(sso.verifyAssertion).mockImplementation(freshAuth({...identity, mainnetWalletAddress: null}));
     expectError(await callback(), 'verify_failed');
   });
   it('leaves the default mainnet SSO unchanged when nothing new is configured, whatever the Wallet URL', () => {
@@ -114,31 +115,31 @@ describe('Amma identity and explicit linking policy', () => {
   it.each([false, true])('rejects unverified takeover on web/native=%s without mutations', async mobile => {
     await localUser();
     const before = row();
-    vi.mocked(sso.verifyAssertion).mockResolvedValue({...identity, isEmailVerified: false});
+    vi.mocked(sso.verifyAssertion).mockImplementation(freshAuth({...identity, isEmailVerified: false}));
     expectError(await callback(undefined, mobile), 'email_unverified', mobile);
     expect(row()).toEqual(before);
     expect(sessions()).toBe(1);
   });
   it('cannot provision allowlisted privileges with an unverified email', async () => {
     vi.stubEnv('ADMIN_EMAILS', email);
-    vi.mocked(sso.verifyAssertion).mockResolvedValue({...identity, isEmailVerified: false});
+    vi.mocked(sso.verifyAssertion).mockImplementation(freshAuth({...identity, isEmailVerified: false}));
     expectError(await callback(), 'email_unverified');
     expect(queryOne('SELECT id FROM users WHERE email = ?', [email])).toBeNull();
     expect(sessions()).toBe(0);
   });
   it.each([null, '', 'invalid', 'bad address@example.invalid'])('handles missing/invalid email %s without a server error', async value => {
-    vi.mocked(sso.verifyAssertion).mockResolvedValue({...identity, email: value});
+    vi.mocked(sso.verifyAssertion).mockImplementation(freshAuth({...identity, email: value}));
     expectError(await callback(), 'email_required');
     expect(sessions()).toBe(0);
   });
   it('returns the controlled phone-only error through the native callback', async () => {
-    vi.mocked(sso.verifyAssertion).mockResolvedValue({...identity, email: null});
+    vi.mocked(sso.verifyAssertion).mockImplementation(freshAuth({...identity, email: null}));
     expectError(await callback(undefined, true), 'email_required', true);
   });
   it.each([
     {userId: ''}, {userId: 17}, {isEmailVerified: 'true'}, {mainnetWalletAddress: 'invalid'}, {email: {}},
   ])('rejects malformed provider data %j before writes', async change => {
-    vi.mocked(sso.verifyAssertion).mockResolvedValue({...identity, ...change} as sso.AmmaWalletSSOUser);
+    vi.mocked(sso.verifyAssertion).mockImplementation(freshAuth({...identity, ...change} as sso.AmmaWalletSSOUser));
     expectError(await callback(), 'verify_failed');
     expect(sessions()).toBe(0);
   });
@@ -156,7 +157,7 @@ describe('Amma identity and explicit linking policy', () => {
   });
   it('preserves stable identity and LMS email after a verified Wallet email change', async () => {
     await localUser(identity.userId);
-    vi.mocked(sso.verifyAssertion).mockResolvedValue({...identity, email: 'changed@example.invalid'});
+    vi.mocked(sso.verifyAssertion).mockImplementation(freshAuth({...identity, email: 'changed@example.invalid'}));
     const result = await callback();
     expect(result.headers.location).toContain('/sso-callback#token=');
     expect(row().email).toBe(email);
@@ -205,7 +206,7 @@ describe('Amma identity and explicit linking policy', () => {
   it('requires the same verified email for initial conversion', async () => {
     const token = await localUser();
     const state = await linkState(token);
-    vi.mocked(sso.verifyAssertion).mockResolvedValue({...identity, email: 'other@example.invalid'});
+    vi.mocked(sso.verifyAssertion).mockImplementation(freshAuth({...identity, email: 'other@example.invalid'}));
     expectError(await callback(state), 'link_email_mismatch');
     expect(row().auth_provider).toBe('local');
   });
@@ -220,7 +221,7 @@ describe('Amma identity and explicit linking policy', () => {
   it('refreshes only the current bound identity and rejects account switching', async () => {
     const token = await localUser(identity.userId);
     const state = await linkState(token, {});
-    vi.mocked(sso.verifyAssertion).mockResolvedValue({...identity, userId: 'other'});
+    vi.mocked(sso.verifyAssertion).mockImplementation(freshAuth({...identity, userId: 'other'}));
     expectError(await callback(state), 'identity_conflict');
     expect(row().ammawallet_user_id).toBe(identity.userId);
   });
@@ -228,7 +229,7 @@ describe('Amma identity and explicit linking policy', () => {
     await localUser(identity.userId);
     execute(`INSERT INTO nft_credentials(id,user_id,quiz_id,wallet_address,contract_id,network,mint_status)
       VALUES('history','owner',NULL,?,'test-contract','mainnet','minted')`, [walletAddress]);
-    vi.mocked(sso.verifyAssertion).mockResolvedValue({...identity, mainnetWalletAddress: address});
+    vi.mocked(sso.verifyAssertion).mockImplementation(freshAuth({...identity, mainnetWalletAddress: address}));
     const response = await callback();
     expect(response.headers.location).toContain('/sso-callback#token=');
     expect(row().walletAddress).toBe(address);
